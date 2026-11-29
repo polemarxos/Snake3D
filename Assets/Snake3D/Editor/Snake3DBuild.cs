@@ -45,8 +45,38 @@ namespace Snake3D.EditorTools
             PlayerSettings.runInBackground = false;
 
             ApplyIcons();
+            KeepInstancing();
             AssetDatabase.SaveAssets();
             Debug.Log("[MeadowSnake] Project configured.");
+        }
+
+        /// <summary>
+        /// Devour draws its thousands of objects with GPU instancing. The game's material is made at runtime, so Unity
+        /// would strip the shader's instancing variants from the build and nothing would show. Keep them: a material asset
+        /// with instancing on (in Resources, so it ships) plus "keep all" instancing variants.
+        /// </summary>
+        static void KeepInstancing()
+        {
+            const string matPath = "Assets/Snake3D/Resources/LowPolyInstanced.mat";
+            var sh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Snake3D/Resources/LowPoly.shader");
+            if (sh != null)
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null) { mat = new Material(sh); AssetDatabase.CreateAsset(mat, matPath); }
+                mat.shader = sh;
+                mat.enableInstancing = true;
+                EditorUtility.SetDirty(mat);
+            }
+            else Debug.LogWarning("[MeadowSnake] LowPoly shader not found for the instanced material");
+            try
+            {
+                var all = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+                if (all == null || all.Length == 0) return;
+                var gs = new SerializedObject(all[0]);
+                var p = gs.FindProperty("m_InstancingStripping");
+                if (p != null) { p.intValue = 2; gs.ApplyModifiedPropertiesWithoutUndo(); } // 2 = Keep All
+            }
+            catch (Exception ex) { Debug.LogWarning("[MeadowSnake] Could not set instancing stripping: " + ex.Message); }
         }
 
         static Texture2D LoadTex(string path)

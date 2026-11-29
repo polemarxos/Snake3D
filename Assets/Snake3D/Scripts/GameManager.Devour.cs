@@ -318,6 +318,23 @@ namespace Snake3D
         readonly float[] glowBuf = new float[1023];
         readonly Vector4[] tintBuf = MakeWhite();
         MaterialPropertyBlock drawMpb;
+        Material devMat;
+
+        /// <summary>Fallback for phones without GPU instancing: draw each visible object on its own.</summary>
+        void DrawOneByOne(Material mat)
+        {
+            foreach (var kv in drawLists)
+            {
+                var glow = drawGlow[kv.Key];
+                for (int i = 0; i < kv.Value.Count; i++)
+                {
+                    drawMpb.Clear();
+                    drawMpb.SetColor("_Color", Color.white);
+                    drawMpb.SetFloat("_Emission", glow[i]);
+                    Graphics.DrawMesh(kv.Key, kv.Value[i], mat, 0, null, 0, drawMpb, drawShadow[kv.Key] && Save.Shadows);
+                }
+            }
+        }
         float drawEatSize;
 
         static Vector4[] MakeWhite() { var a = new Vector4[1023]; for (int i = 0; i < a.Length; i++) a[i] = Vector4.one; return a; }
@@ -335,7 +352,13 @@ namespace Snake3D
             float far = cam.farClipPlane;
             foreach (var e in edibles) Queue(e, cp, far);
             foreach (var c in crit.Values) foreach (var e in c.list) Queue(e, cp, far);
-            var mat = world.mat;
+            if (devMat == null)
+            {
+                var asset = Resources.Load<Material>("LowPolyInstanced"); // ships with instancing variants kept
+                devMat = asset != null ? new Material(asset) { enableInstancing = true } : world.mat;
+            }
+            var mat = devMat;
+            if (!SystemInfo.supportsInstancing) { DrawOneByOne(mat); return; }
             foreach (var kv in drawLists)
             {
                 var list = kv.Value;
