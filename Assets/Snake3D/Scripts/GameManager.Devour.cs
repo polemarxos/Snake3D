@@ -18,6 +18,8 @@ namespace Snake3D
         public EdDef(EdKind k, string n, float s, float radF, float design, int zone, int count, float weight, int move = 0, float speed = 0, float len = 0, bool hop = false)
         { this.k = k; name = n; this.s = s; rad = s * radF; this.design = design; this.zone = zone; this.count = count; this.weight = weight; this.move = move; this.speed = speed; this.len = len; this.hop = hop; }
         public float Scale => s / design;
+        /// <summary>Little critters are drawn bigger than they "are" so you can actually see them.</summary>
+        public float Look => s < 0.06f ? 1.8f : s < 0.2f ? 1.35f : 1f;
     }
 
     public class Edible
@@ -182,7 +184,7 @@ namespace Snake3D
         Edible NewEdible(EdDef d, int id, Vector2 p, float dirA, float phase, int variant)
         {
             var e = new Edible { id = id, d = d, basePos = p, p = p, dirA = dirA, phase = phase, variant = variant, mesh = EdMeshFor(d.k, variant) };
-            e.m = Matrix4x4.TRS(new Vector3(p.x, 0, p.y), Quaternion.Euler(0, dirA * Mathf.Rad2Deg, 0), Vector3.one * d.Scale);
+            e.m = Matrix4x4.TRS(new Vector3(p.x, 0, p.y), Quaternion.Euler(0, dirA * Mathf.Rad2Deg, 0), Vector3.one * d.Scale * d.Look);
             return e;
         }
 
@@ -301,7 +303,7 @@ namespace Snake3D
             }
             e.p = p; e.face = face;
             float hop = d.hop ? Mathf.Abs(Mathf.Sin(devT * 4f + e.phase)) * d.s * 0.4f : 0f;
-            e.m = Matrix4x4.TRS(new Vector3(p.x, hop, p.y), Quaternion.LookRotation(new Vector3(face.x, 0, face.y)), Vector3.one * d.Scale);
+            e.m = Matrix4x4.TRS(new Vector3(p.x, hop, p.y), Quaternion.LookRotation(new Vector3(face.x, 0, face.y)), Vector3.one * d.Scale * d.Look);
         }
 
         void MoveEdibles()
@@ -312,6 +314,13 @@ namespace Snake3D
 
         // ---------------- drawing (GPU instancing) ----------------
         readonly Dictionary<Mesh, List<Matrix4x4>> drawLists = new Dictionary<Mesh, List<Matrix4x4>>();
+        readonly Dictionary<Mesh, List<float>> drawGlow = new Dictionary<Mesh, List<float>>();
+        readonly float[] glowBuf = new float[1023];
+        readonly Vector4[] tintBuf = MakeWhite();
+        MaterialPropertyBlock drawMpb;
+        float drawEatSize;
+
+        static Vector4[] MakeWhite() { var a = new Vector4[1023]; for (int i = 0; i < a.Length; i++) a[i] = Vector4.one; return a; }
         readonly Dictionary<Mesh, bool> drawShadow = new Dictionary<Mesh, bool>();
         readonly Matrix4x4[] drawBuf = new Matrix4x4[1023];
 
@@ -319,6 +328,9 @@ namespace Snake3D
         {
             if (!devActive || cam == null) return;
             foreach (var l in drawLists.Values) l.Clear();
+            foreach (var l in drawGlow.Values) l.Clear();
+            drawEatSize = snake != null ? snake.size * EatRatio : 0f;
+            if (drawMpb == null) drawMpb = new MaterialPropertyBlock();
             Vector3 cp = cam.transform.position;
             float far = cam.farClipPlane;
             foreach (var e in edibles) Queue(e, cp, far);
@@ -333,7 +345,11 @@ namespace Snake3D
                 {
                     int n = Mathf.Min(1023, list.Count - i);
                     list.CopyTo(i, drawBuf, 0, n);
-                    Graphics.DrawMeshInstanced(kv.Key, 0, mat, drawBuf, n, null, shadows, true);
+                    drawGlow[kv.Key].CopyTo(i, glowBuf, 0, n);
+                    drawMpb.Clear();
+                    drawMpb.SetVectorArray("_Color", tintBuf);
+                    drawMpb.SetFloatArray("_Emission", glowBuf);
+                    Graphics.DrawMeshInstanced(kv.Key, 0, mat, drawBuf, n, drawMpb, shadows, true);
                 }
             }
         }
@@ -343,8 +359,10 @@ namespace Snake3D
             float dx = e.p.x - cp.x, dz = e.p.y - cp.z;
             float dist = Mathf.Sqrt(dx * dx + dz * dz + cp.y * cp.y * 0.25f);
             if (dist > far || e.d.s / Mathf.Max(0.01f, dist) < 0.004f) return; // too far or too tiny to see
-            if (!drawLists.TryGetValue(e.mesh, out var l)) { drawLists[e.mesh] = l = new List<Matrix4x4>(); drawShadow[e.mesh] = e.d.s >= 1.5f; }
+            if (!drawLists.TryGetValue(e.mesh, out var l)) { drawLists[e.mesh] = l = new List<Matrix4x4>(); drawGlow[e.mesh] = new List<float>(); drawShadow[e.mesh] = e.d.s >= 1.5f; }
             l.Add(e.m);
+            // things you can eat right now glow softly (pulsing), so food stands out from the grass
+            drawGlow[e.mesh].Add(e.d.s <= drawEatSize ? 0.28f + 0.14f * Mathf.Sin(Time.time * 5f + e.phase) : 0f);
         }
 
         // ---------------- growth / eating ----------------

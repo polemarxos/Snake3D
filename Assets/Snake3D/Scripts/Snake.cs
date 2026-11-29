@@ -422,7 +422,7 @@ namespace Snake3D
                 if (trailT <= 0f)
                 {
                     trailT = boostT > 0 ? 0.03f : 0.06f;
-                    CosMeshes.TrailPuff(world, segPos[2] + Vector3.up * 0.35f, trail, time);
+                    CosMeshes.TrailPuff(world, segPos[2] + Vector3.up * 0.35f * size, trail, time, size);
                 }
             }
 

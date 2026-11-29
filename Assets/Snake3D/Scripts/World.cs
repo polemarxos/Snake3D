@@ -138,7 +138,8 @@ namespace Snake3D
             float n = Mathf.PerlinNoise(x * 0.045f + 10f, z * 0.045f + 3f) * 6f + Mathf.PerlinNoise(x * 0.12f, z * 0.12f) * 1.5f;
             float pd = new Vector2(x - PondCenter.x, z - PondCenter.z).magnitude;
             float pondFlat = Mathf.Clamp01((pd - 9f) / 10f);
-            return edge * edge * n * 1.6f * pondFlat + Mathf.PerlinNoise(x * 0.3f, z * 0.3f) * 0.06f - 0.03f;
+            float bump = R > 100f && r < R ? 0f : Mathf.PerlinNoise(x * 0.3f, z * 0.3f) * 0.06f - 0.03f; // Devour: flat floor so 2 cm bugs sit on it
+            return edge * edge * n * 1.6f * pondFlat + bump;
         }
 
         // ---------------- static scenery ----------------

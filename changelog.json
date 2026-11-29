@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.10.1",
+    "date": "2026-11-29",
+    "changes": [
+      "Devour: food is much easier to see. Anything you can eat right now glows softly, and the tiniest bugs are drawn a bit bigger.",
+      "Devour: the garden floor is now flat, so small bugs no longer hide under the ground.",
+      "Wardrobe trails now shrink and grow with your snake, so a tiny snake no longer drags giant sparkles behind it."
+    ]
+  },
+  {
     "version": "1.10.0",
     "date": "2026-11-29",
     "changes": [

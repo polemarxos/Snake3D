@@ -221,18 +221,18 @@ namespace Snake3D
         }
 
         /// <summary>One puff of a trail: colour, size, upward drift, glow.</summary>
-        public static void TrailPuff(World w, Vector3 at, int trail, float t)
+        public static void TrailPuff(World w, Vector3 at, int trail, float t, float k = 1f)
         {
             switch (trail)
             {
-                case 1: w.Puff(at, Color.Lerp(Skins.H("7CB342"), Skins.H("C0CA33"), Random.value), 0.13f, -1.2f, 0.9f, 0f); break;
-                case 2: w.Puff(at + Random.insideUnitSphere * 0.2f, Color.Lerp(Color.white, Skins.H("FFF176"), Random.value), 0.09f, 0.6f, 0.6f, 1f); break;
-                case 3: w.Puff(at, Skins.H("B3E5FC"), 0.14f, 1.4f, 1.1f, 0.4f); break;
-                case 4: w.Puff(at, Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), Random.value), 0.15f, 2.2f, 0.5f, 1f); break;
-                case 5: w.Puff(at, Skins.H("F06292"), 0.13f, 1.0f, 0.9f, 0.5f); break;
-                case 6: w.Puff(at, Color.HSVToRGB(Mathf.Repeat(t * 0.6f, 1f), 0.7f, 1f), 0.13f, 0.3f, 0.9f, 0.6f); break;
-                case 8: w.Puff(at, Color.Lerp(Skins.H("212121"), Skins.H("5D4037"), Random.value), 0.17f, 0.7f, 0.9f, 0f); break;
-                case 7: w.Puff(at + Random.insideUnitSphere * 0.3f, Random.value < 0.5f ? Skins.H("FFD54F") : Skins.H("FFFFFF"), 0.1f, 0.2f, 1.2f, 1f); break;
+                case 1: w.Puff(at, Color.Lerp(Skins.H("7CB342"), Skins.H("C0CA33"), Random.value), 0.13f * k, -1.2f * k, 0.9f, 0f); break;
+                case 2: w.Puff(at + Random.insideUnitSphere * k * 0.2f, Color.Lerp(Color.white, Skins.H("FFF176"), Random.value), 0.09f * k, 0.6f * k, 0.6f, 1f); break;
+                case 3: w.Puff(at, Skins.H("B3E5FC"), 0.14f * k, 1.4f * k, 1.1f, 0.4f); break;
+                case 4: w.Puff(at, Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), Random.value), 0.15f * k, 2.2f * k, 0.5f, 1f); break;
+                case 5: w.Puff(at, Skins.H("F06292"), 0.13f * k, 1.0f * k, 0.9f, 0.5f); break;
+                case 6: w.Puff(at, Color.HSVToRGB(Mathf.Repeat(t * 0.6f, 1f), 0.7f, 1f), 0.13f * k, 0.3f * k, 0.9f, 0.6f); break;
+                case 8: w.Puff(at, Color.Lerp(Skins.H("212121"), Skins.H("5D4037"), Random.value), 0.17f * k, 0.7f * k, 0.9f, 0f); break;
+                case 7: w.Puff(at + Random.insideUnitSphere * k * 0.3f, Random.value < 0.5f ? Skins.H("FFD54F") : Skins.H("FFFFFF"), 0.1f * k, 0.2f * k, 1.2f, 1f); break;
             }
         }
     }
