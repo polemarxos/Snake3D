@@ -118,6 +118,8 @@ namespace Snake3D.EditorTools
             string path = Arg("-customBuildPath") ?? "Builds/Android/MeadowSnake.apk";
             if (!path.EndsWith(".apk") && !path.EndsWith(".aab")) path = Path.Combine(path, "MeadowSnake.apk");
             if (int.TryParse(Arg("-androidVersionCode"), out int code) && code > 0) PlayerSettings.Android.bundleVersionCode = code;
+            string ver = Arg("-versionName");
+            if (!string.IsNullOrEmpty(ver)) PlayerSettings.bundleVersion = ver;
             EditorUserBuildSettings.buildAppBundle = path.EndsWith(".aab");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
 
