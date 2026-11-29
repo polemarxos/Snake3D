@@ -86,6 +86,7 @@ namespace Snake3D
                 var f = world.foods[i];
                 if (f.kind != FoodKind.Apple || (MathX.XZ(f.pos) - boss.HeadXZ).magnitude > 1.3f) continue;
                 world.Burst(f.pos, Skins.H("E53935"), 8, 2.5f);
+                boss.Bite();
                 world.RemoveFood(f);
                 world.SpawnFood(FoodKind.Apple, snake, clock);
                 if (boss.Length < 60) boss.Grow(2);

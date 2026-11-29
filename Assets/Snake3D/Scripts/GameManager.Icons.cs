@@ -28,6 +28,10 @@ namespace Snake3D
             var headGo = world.MakeObj("Head", Snake.sharedHead, stage.transform, false);
             world.Tint(headGo.GetComponent<Renderer>(), Skins.H("6CC24A"));
             world.MakeObj("Eyes", Snake.sharedEyes, headGo.transform, false);
+            var sp = new GameObject("sp").transform; sp.SetParent(headGo.transform, false); sp.localPosition = new Vector3(0, 0.04f, 0.1f);
+            world.Tint(world.MakeObj("Snout", Snake.sharedSnout, sp, false).GetComponent<Renderer>(), Skins.H("6CC24A"));
+            var jp = new GameObject("jp").transform; jp.SetParent(headGo.transform, false); jp.localPosition = new Vector3(0, -0.12f, 0.08f);
+            world.Tint(world.MakeObj("Jaw", Snake.sharedJaw, jp, false).GetComponent<Renderer>(), Skins.H("62B043"));
             headGo.transform.localRotation = Quaternion.Euler(0, 200, 0);
 
             var camGo = new GameObject("IconCam");

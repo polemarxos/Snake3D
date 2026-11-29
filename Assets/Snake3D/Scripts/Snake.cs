@@ -56,7 +56,11 @@ namespace Snake3D
         Renderer headR;
         Mesh segMesh;
         static Mesh sharedSeg, sharedTongue;
-        public static Mesh sharedHead, sharedEyes;
+        public static Mesh sharedHead, sharedEyes, sharedSnout, sharedJaw, sharedMouth, sharedFangs, sharedJawInner;
+        Transform snoutT, jawT, mouthT;
+        Renderer snoutR, jawR;
+        public float mouth;            // 0 closed .. 1 wide open (opens when food is just ahead, snaps shut on a bite)
+        float biteT;
         Skin skin;
         float tongueT, nextTongue = 1f, time;
 
@@ -68,12 +72,43 @@ namespace Snake3D
 
             // Head: slightly flattened, elongated low-poly sphere with eyes and a tongue
             var hmb = new MB();
-            Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, 0, 0.05f), Quaternion.identity, new Vector3(0.52f, 0.4f, 0.66f)), 1, Color.white, 0.03f, 0.1f, 4);
-            Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, -0.06f, 0.42f), Quaternion.identity, new Vector3(0.36f, 0.24f, 0.36f)), 1, Color.white, 0.02f, 0.1f, 5);
+            Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, 0.02f, 0.02f), Quaternion.identity, new Vector3(0.52f, 0.38f, 0.6f)), 1, Color.white, 0.03f, 0.1f, 4);
             if (sharedHead == null) sharedHead = hmb.Build("head");
             var hgo = world.MakeObj("Head", sharedHead, transform);
             head = hgo.transform;
             headR = hgo.GetComponent<Renderer>();
+
+            // jaws: the snout (with fangs) tilts up and the lower jaw drops, both hinged at the back of the mouth
+            if (sharedSnout == null)
+            {
+                var smb = new MB();
+                Kit.Ico(smb, Matrix4x4.TRS(new Vector3(0, -0.08f, 0.21f), Quaternion.identity, new Vector3(0.37f, 0.2f, 0.37f)), 1, Color.white, 0.02f, 0.1f, 5);
+                sharedSnout = smb.Build("snout");
+                var fmb = new MB(); // upper fangs (not tinted)
+                for (int sg = -1; sg <= 1; sg += 2)
+                    Kit.Cone(fmb, Matrix4x4.TRS(new Vector3(0.13f * sg, -0.13f, 0.32f), Quaternion.Euler(180, 0, 0), Vector3.one), 5, 0.055f, 0f, 0.2f, Color.white, 0.02f, 7);
+                sharedFangs = fmb.Build("fangs");
+                var jmb = new MB();
+                Kit.Ico(jmb, Matrix4x4.TRS(new Vector3(0, -0.02f, 0.3f), Quaternion.identity, new Vector3(0.33f, 0.12f, 0.38f)), 1, Color.white, 0.02f, 0.1f, 8);
+                sharedJaw = jmb.Build("jaw");
+                var imb = new MB(); // tongue bed + lower fangs (not tinted)
+                Kit.Ico(imb, Matrix4x4.TRS(new Vector3(0, 0.05f, 0.28f), Quaternion.identity, new Vector3(0.26f, 0.04f, 0.3f)), 1, Skins.H("C2185B"), 0f, 0.05f, 9);
+                for (int sg = -1; sg <= 1; sg += 2)
+                    Kit.Cone(imb, Matrix4x4.TRS(new Vector3(0.1f * sg, 0.05f, 0.48f), Quaternion.identity, Vector3.one), 4, 0.035f, 0f, 0.11f, Color.white, 0.02f, 10);
+                sharedJawInner = imb.Build("jawInner");
+                var mmb = new MB();
+                Kit.Ico(mmb, Matrix4x4.TRS(new Vector3(0, -0.1f, 0.28f), Quaternion.identity, new Vector3(0.28f, 0.15f, 0.32f)), 1, Skins.H("5A0F1C"), 0f, 0.05f, 11);
+                sharedMouth = mmb.Build("mouth");
+            }
+            // pivots at the back of the mouth; meshes are in pivot space
+            snoutT = new GameObject("SnoutPivot").transform; snoutT.SetParent(head, false); snoutT.localPosition = new Vector3(0, 0.04f, 0.1f);
+            snoutR = world.MakeObj("Snout", sharedSnout, snoutT, false).GetComponent<Renderer>();
+            world.MakeObj("Fangs", sharedFangs, snoutT, false);
+            jawT = new GameObject("JawPivot").transform; jawT.SetParent(head, false); jawT.localPosition = new Vector3(0, -0.12f, 0.08f);
+            jawR = world.MakeObj("Jaw", sharedJaw, jawT, false).GetComponent<Renderer>();
+            world.MakeObj("JawInner", sharedJawInner, jawT, false);
+            mouthT = world.MakeObj("Mouth", sharedMouth, head, false).transform;
+            mouthT.gameObject.SetActive(false);
 
             var emb = new MB();
             for (int sgn = -1; sgn <= 1; sgn += 2)
@@ -347,10 +382,14 @@ namespace Snake3D
                 t.localScale = new Vector3(r, r * 0.9f, r * 1.2f) * 2f;
             }
 
-            head.position = new Vector3(pos.x, 0.42f * size, pos.z);
+            UpdateMouth(dt);
+            head.position = new Vector3(pos.x, (0.42f + 0.2f * mouth) * size, pos.z);
             head.localScale = Vector3.one * size;
             Vector3 hf = MathX.Dir(heading);
-            head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(0, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
+            head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(-mouth * 22f, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
+            snoutT.localRotation = Quaternion.Euler(-mouth * 30f, 0, 0);
+            jawT.localRotation = Quaternion.Euler(mouth * 70f, 0, 0);
+            mouthT.gameObject.SetActive(mouth > 0.05f);
 
             if (shield && shieldRing == null)
             {
@@ -392,10 +431,43 @@ namespace Snake3D
             tongue.localScale = new Vector3(1, 1, Mathf.Max(0.01f, tz));
         }
 
+        /// <summary>Snaps the jaws shut (call when this snake eats something).</summary>
+        public void Bite() { biteT = 0.18f; }
+
+        void UpdateMouth(float dt)
+        {
+            if (dt <= 0f) return;
+            biteT -= dt;
+            float target = 0f;
+            if (alive && biteT <= 0f)
+            {
+                Vector3 f = MathX.Dir(heading);
+                float reach = 2.6f * size, best = 0f;
+                foreach (var fo in world.foods)
+                {
+                    Vector3 d = fo.pos - pos; d.y = 0f;
+                    float dist = d.magnitude;
+                    if (dist > reach || dist < 0.01f || Vector3.Dot(d / dist, f) < 0.55f) continue;
+                    best = Mathf.Max(best, 1f - Mathf.Clamp01((dist - 0.9f * size) / (reach - 0.9f * size)) * 0.6f);
+                }
+                foreach (var b in world.butterflies)
+                {
+                    Vector3 d = b.pos - pos; d.y = 0f;
+                    float dist = d.magnitude;
+                    if (dist < reach && dist > 0.01f && Vector3.Dot(d / dist, f) > 0.55f) best = Mathf.Max(best, 0.8f);
+                }
+                target = best;
+            }
+            // opens quickly, snaps shut even faster
+            mouth = Mathf.MoveTowards(mouth, target, dt * (target > mouth ? 4.5f : biteT > 0f ? 16f : 6f));
+        }
+
         public void Recolor(float t)
         {
             float em = (protect > 0f || ghostT > 0f) && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : doubleT > 0f ? 0.25f : 0f;
             world.Tint(headR, skin.Seg(0, t) * 1.05f, em);
+            world.Tint(snoutR, skin.Seg(0, t) * 1.05f, em);
+            world.Tint(jawR, skin.Seg(0, t) * 0.95f, em);
             for (int i = 0; i < segR.Count; i++) world.Tint(segR[i], skin.Seg(i + 1, t), em);
         }
 

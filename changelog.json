@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Snakes now eat with their mouths: when food is just ahead, the head rears up and the jaws open wide with big fangs, then snap shut on the bite. Online snakes, computer snakes and the giant snake do it too."
+    ]
+  },
+  {
     "version": "1.6.1",
     "date": "2026-11-29",
     "changes": [

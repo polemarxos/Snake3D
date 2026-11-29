@@ -515,7 +515,14 @@ namespace Snake3D
 
         void ApplyFood(NetMsg m)
         {
-            if (m.fd != null) foreach (int id in m.fd) { var f = world.FoodById(id); if (f != null) world.RemoveFood(f); }
+            if (m.fd != null)
+                foreach (int id in m.fd)
+                {
+                    var f = world.FoodById(id);
+                    if (f == null) continue;
+                    foreach (var sn in allSnakes) if (sn != null && sn.remote && (sn.HeadXZ - MathX.XZ(f.pos)).sqrMagnitude < 2.5f) sn.Bite(); // others' jaws snap too
+                    world.RemoveFood(f);
+                }
             if (m.fa != null)
                 foreach (var nf in m.fa)
                 {
@@ -757,6 +764,7 @@ namespace Snake3D
                 FoodKind kind = f.kind;
                 int id = f.id;
                 Vector3 at = f.pos;
+                s.Bite();
                 if (isHost) HostTakeFood(id);
                 else { world.RemoveFood(f); Send(new NetMsg { k = "eat", i = id, p = myPid }); }
 

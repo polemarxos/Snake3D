@@ -334,6 +334,7 @@ namespace Snake3D
                 var f = world.foods[i];
                 if ((MathX.XZ(f.pos) - snake.HeadXZ).magnitude < 0.9f)
                 {
+                    snake.Bite();
                     world.Burst(f.pos, Skins.H("E53935"), 8, 2.5f);
                     world.RemoveFood(f);
                     if (snake.Length < 60) snake.Grow(2);
@@ -350,6 +351,7 @@ namespace Snake3D
                 bool power = World.IsPower(f.kind);
                 float reach = (f.kind == FoodKind.Golden ? 1.05f : 0.9f) + (snake.magnetT > 0f && !power ? 2.2f : 0f);
                 if ((MathX.XZ(f.pos) - h).magnitude > reach) continue;
+                snake.Bite();
                 if (power) { ApplyPower(snake, f.kind, f.pos, true); world.RemoveFood(f); continue; }
                 if (f.kind == FoodKind.Orb)
                 {
@@ -412,6 +414,7 @@ namespace Snake3D
                     world.Burst(b.pos, Skins.H("FFFFFF"), 14, 3f, 0.1f);
                     Sfx.I.Play("fly", 0.7f);
                     Stats.Add(Stats.Butterflies);
+                    snake.Bite();
                     Run.butterflies++;
                     world.RemoveButterfly(b);
                 }
