@@ -56,6 +56,12 @@ jobs:
           androidExportType: androidPackage
           androidVersionCode: ${{ github.run_number }}
           customParameters: -versionName ${{ steps.ver.outputs.name }}
+          # one permanent signing key, so every update installs over the previous version
+          androidKeystoreName: meadowsnake.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: meadowsnake
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           versioning: None
 
       - name: Upload APK

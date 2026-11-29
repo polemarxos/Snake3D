@@ -119,6 +119,24 @@ namespace Snake3D.EditorTools
             string path = Arg("-customBuildPath") ?? "Builds/Android/MeadowSnake.apk";
             if (!path.EndsWith(".apk") && !path.EndsWith(".aab")) path = Path.Combine(path, "MeadowSnake.apk");
             if (int.TryParse(Arg("-androidVersionCode"), out int code) && code > 0) PlayerSettings.Android.bundleVersionCode = code;
+            // Signing: CI must use the permanent key (a throwaway debug key would block updates on phones)
+            string ks = Arg("-androidKeystoreName"), ksPass = Arg("-androidKeystorePass");
+            string alias = Arg("-androidKeyaliasName"), aliasPass = Arg("-androidKeyaliasPass");
+            if (!string.IsNullOrEmpty(ks) && File.Exists(ks) && !string.IsNullOrEmpty(ksPass))
+            {
+                PlayerSettings.Android.useCustomKeystore = true;
+                PlayerSettings.Android.keystoreName = Path.GetFullPath(ks);
+                PlayerSettings.Android.keystorePass = ksPass;
+                PlayerSettings.Android.keyaliasName = alias;
+                PlayerSettings.Android.keyaliasPass = aliasPass;
+                Debug.Log("[MeadowSnake] Signing with the release key");
+            }
+            else if (Arg("-customBuildPath") != null)
+            {
+                Debug.LogError("[MeadowSnake] No release signing key (secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS). Build stopped so no wrongly signed APK is published.");
+                EditorApplication.Exit(1);
+                return;
+            }
             string ver = Arg("-versionName");
             if (!string.IsNullOrEmpty(ver)) PlayerSettings.bundleVersion = ver;
             EditorUserBuildSettings.buildAppBundle = path.EndsWith(".aab");
