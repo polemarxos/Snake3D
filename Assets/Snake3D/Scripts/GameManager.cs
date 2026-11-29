@@ -8,7 +8,7 @@ namespace Snake3D
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards }
         State state;
         Mode mode;
 
@@ -131,7 +131,8 @@ namespace Snake3D
             snake.transform.SetParent(transform, false);
             float h = Random.Range(0f, Mathf.PI * 2f);
             snake.Build(world, Skins.Current, Vector3.zero, h, length);
-            snake.ghost = !ai && mode == Mode.Zen;
+            snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
+            snake.ghost = false;
             aiSnake = ai;
             camYaw = h * Mathf.Rad2Deg;
         }
@@ -158,6 +159,7 @@ namespace Snake3D
             score = 0; apples = 0; combo = 1; lastEat = -99f; applesSinceGold = 0; playTime = 0f;
             newBest = false; unlockMsg = null;
             bestBefore = Save.BestAny;
+            Run.Reset(false);
             nextButterfly = clock + Random.Range(12f, 20f);
             popups.Clear();
             readyT = 1.8f; lastCount = 4;
@@ -180,7 +182,9 @@ namespace Snake3D
 
             newBest = Save.SubmitScore(mode, score);
             Save.Games = Save.Games + 1;
-            Save.TotalApples = Save.TotalApples + apples;
+            AddPoints(score);
+            Run.score = score;
+            Ach.Evaluate();
             int bestAfter = Save.BestAny;
             foreach (var s in Skins.All)
                 if (s.need > bestBefore && s.need <= bestAfter) unlockMsg = "New skin unlocked: " + s.name + "!";
@@ -223,6 +227,8 @@ namespace Snake3D
                     if (world.butterflies.Count == 0 && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + Random.Range(18f, 32f); }
                     if (combo > 1 && clock - lastEat > 3f) combo = 1;
                     Sfx.I.intense = apples >= 20;
+                    if (mode == Mode.Classic) Run.classicTime += dt;
+                    RunProgress();
                     break;
 
                 case State.Dying:
@@ -323,6 +329,7 @@ namespace Snake3D
                     AddPopup(f.pos, "+" + pts + "  GOLDEN!", Skins.H("FFD54F"), 1.25f);
                     world.Burst(f.pos, Skins.H("FFD54F"), 22, 4f, 0.14f);
                     Sfx.I.Play("gold", 0.75f);
+                    Stats.Add(Stats.Golden);
                     shakeT = 0.15f;
                     world.RemoveFood(f);
                 }
@@ -331,6 +338,7 @@ namespace Snake3D
                     int pts = 10 * combo;
                     score += pts;
                     apples++;
+                    Save.TotalApples = Save.TotalApples + 1;
                     applesSinceGold++;
                     snake.Grow(2);
                     AddPopup(f.pos, "+" + pts, Color.white, 1f);
@@ -349,6 +357,7 @@ namespace Snake3D
                 snake.speed = 5.2f + Mathf.Min(apples * (mode == Mode.Classic ? 0.06f : 0.025f), maxBoost);
             }
             while (world.foods.Count < 2) world.SpawnFood(FoodKind.Apple, snake, clock);
+            RunProgress();
 
             for (int i = world.butterflies.Count - 1; i >= 0; i--)
             {
@@ -362,6 +371,7 @@ namespace Snake3D
                     AddPopup(b.pos, "+" + pts + "  CAUGHT!", Skins.H("80DEEA"), 1.15f);
                     world.Burst(b.pos, Skins.H("FFFFFF"), 14, 3f, 0.1f);
                     Sfx.I.Play("fly", 0.7f);
+                    Stats.Add(Stats.Butterflies);
                     world.RemoveButterfly(b);
                 }
             }
@@ -372,6 +382,30 @@ namespace Snake3D
             combo = clock - lastEat < 3f ? Mathf.Min(combo + 1, 5) : 1;
             lastEat = clock;
             if (combo > 1) comboPulse = 1f;
+            Run.maxCombo = Mathf.Max(Run.maxCombo, combo);
+        }
+
+        /// <summary>Adds a game's score to lifetime points and announces cosmetics that the new total unlocks.</summary>
+        void AddPoints(int pts)
+        {
+            int before = Stats.Get(Stats.Points);
+            Stats.Add(Stats.Points, pts);
+            Stats.Flush();
+            int after = before + pts;
+            foreach (var c in Cosmetic.All)
+                if (c.ach == null && c.points > before && c.points <= after) Ach.Toasts.Enqueue("<b>" + after.ToString("N0") + " points</b>\nUnlocked: " + c.name);
+        }
+
+        float achT;
+        /// <summary>Updates this game's records and checks achievements (about once a second, or right after eating).</summary>
+        void RunProgress(bool now = false)
+        {
+            if (snake != null) Run.maxLen = Mathf.Max(Run.maxLen, snake.Length);
+            Run.score = Mathf.Max(Run.score, score);
+            achT -= Time.deltaTime;
+            if (!now && achT > 0f) return;
+            achT = 1f;
+            Ach.Evaluate();
         }
 
         void AddPopup(Vector3 p, string s, Color c, float size) => popups.Add(new Popup { p = p, s = s, c = c, size = size });
@@ -387,7 +421,7 @@ namespace Snake3D
                     if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
                     break;
                 case State.Paused: state = State.Playing; break;
-                case State.Skins: case State.Settings: state = State.Title; break;
+                case State.Skins: case State.Settings: case State.Awards: state = State.Title; break;
                 case State.OnlineMenu: mq?.Close(); mq = null; state = State.Title; break;
                 case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
                 case State.Over:
@@ -470,6 +504,7 @@ namespace Snake3D
         {
             if (snake.boostCD > 0f) return;
             snake.Boost();
+            Stats.Add(Stats.Dashes);
             Sfx.I.Play("dash", 0.6f);
             world.Burst(snake.pos, Skins.H("E8F5E9"), 8, 2f, 0.1f);
         }
@@ -480,7 +515,7 @@ namespace Snake3D
             if (snake == null) return;
             Vector3 head = snake.pos;
             Vector3 target, look;
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
@@ -489,6 +524,13 @@ namespace Snake3D
                 float dist = state == State.Dying || state == State.Over ? 11f : 15f;
                 target = center + new Vector3(Mathf.Sin(orbitA), 0, Mathf.Cos(orbitA)) * dist + Vector3.up * (dist * 0.65f);
                 look = center + Vector3.up * 0.5f;
+                if (state == State.Skins)
+                {
+                    // close-up on the head so the hat and glasses show above the wardrobe grid
+                    Vector3 fwd = MathX.Dir(snake.heading);
+                    target = head + fwd * 3.2f + Vector3.up * 2.3f + new Vector3(fwd.z, 0, -fwd.x) * 1.2f;
+                    look = head + Vector3.down * 1.3f;
+                }
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.6f);
             }
             else if (Save.TopDown)
@@ -616,7 +658,8 @@ namespace Snake3D
             switch (state)
             {
                 case State.Title: DrawTitle(); break;
-                case State.Skins: DrawSkins(); break;
+                case State.Skins: DrawWardrobe(); break;
+                case State.Awards: DrawAwards(); break;
                 case State.Settings: DrawSettings(); break;
                 case State.Ready: DrawHud(); DrawReady(); break;
                 case State.Playing: DrawHud(); break;
@@ -627,6 +670,7 @@ namespace Snake3D
                 case State.Lobby: DrawLobby(); break;
             }
             DrawPopups();
+            DrawToast();
             if (!string.IsNullOrEmpty(netNote) && Time.unscaledTime < netNoteUntil)
             {
                 var ns = new GUIStyle(sText) { fontSize = F(28), fontStyle = FontStyle.Bold };
@@ -643,63 +687,141 @@ namespace Snake3D
             Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
             Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);
 
-            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Zen <b>" + Save.Best(Mode.Zen) + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>";
-            Label(R(0, VH * 0.09f + 300, VW, 50), best, sSmall, Skins.H("FFFFFF"));
+            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>   ·   Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
+            Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
 
-            float bw = 460, bh = 96, y = VH - 650;
+            float bw = 480, bh = 104, y = VH - 580;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY CLASSIC")) StartGame(Mode.Classic);
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Gets faster. Don't crash.", sSmall);
-            y += bh + 52;
-            if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ZEN")) StartGame(Mode.Zen);
-            Label(R(cx - bw / 2, y + bh + 2, bw, 36), "No crashing. Just grow.", sSmall);
-            y += bh + 52;
+            y += bh + 56;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ONLINE", sBtnSel)) EnterOnline();
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Up to 4 snakes · add bots", sSmall);
-            y += bh + 60;
-            if (Btn(R(cx - bw / 2, y, bw / 2 - 10, 96), "SKINS")) state = State.Skins;
-            if (Btn(R(cx + 10, y, bw / 2 - 10, 96), "SETTINGS")) state = State.Settings;
+            y += bh + 66;
+            float w3 = (600 - 24) / 3f, x0 = cx - 300;
+            if (Btn(R(x0, y, w3, 90), "WARDROBE", sBtnSmall)) { state = State.Skins; }
+            if (Btn(R(x0 + w3 + 12, y, w3, 90), "AWARDS", sBtnSmall)) { state = State.Awards; awardsPage = 0; }
+            if (Btn(R(x0 + 2 * (w3 + 12), y, w3, 90), "SETTINGS", sBtnSmall)) state = State.Settings;
         }
 
         void Panel(Rect r) => GUI.Box(r, GUIContent.none, sPanel);
 
-        void DrawSkins()
+        int wardTab, awardsPage;
+        static readonly string[] WardTabs = { "SKINS", "HATS", "GLASSES", "TRAILS" };
+
+        void DrawWardrobe()
         {
-            float pw = Mathf.Min(660, VW - 40), px = (VW - pw) / 2, top = 120;
-            Label(R(0, top - 100, VW, 90), "SKINS", sBig);
-            float rowH = 118;
-            Panel(R(px, top, pw, rowH * Skins.All.Length + 30));
-            var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
-            var darkSmall = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(22), wordWrap = false, clipping = TextClipping.Clip };
-            dark.normal.textColor = Skins.H("33432E");
-            darkSmall.normal.textColor = Skins.H("6A7A63");
-            float btnW = 140, textX = px + 200, textW = pw - 200 - btnW - 36;
-            for (int i = 0; i < Skins.All.Length; i++)
+            float pw = Mathf.Min(680, VW - 30), px = (VW - pw) / 2;
+            Label(R(0, 24, VW, 80), "WARDROBE", sBig);
+            Label(R(0, 104, VW, 36), "Points " + Stats.Get(Stats.Points).ToString("N0") + "  ·  best score " + Save.BestAny, sSmall, Skins.H("FFF59D"));
+            float tw = (pw - 30) / 4f;
+            for (int t = 0; t < 4; t++)
+                if (Btn(R(px + t * (tw + 10), 150, tw, 70), WardTabs[t], wardTab == t ? sBtnSel : sBtnSmall)) wardTab = t;
+
+            float gy = VH - 170 - 5 * 108 - 10, tileW = (pw - 12) / 2f, tileH = 98;
+            var name = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(26), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+            var sub = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(19), wordWrap = false, clipping = TextClipping.Clip };
+
+            if (wardTab == 0)
             {
-                var s = Skins.All[i];
-                float y = top + 15 + i * rowH;
-                // colour strip preview
-                for (int k = 0; k < 6; k++)
+                for (int i = 0; i < Skins.All.Length; i++)
                 {
-                    GUI.color = s.Seg(k + 1, clock);
-                    GUI.DrawTexture(R(px + 22 + k * 22, y + 30, 23, 46), tWhite);
-                }
-                GUI.color = s.Seg(0, clock);
-                GUI.DrawTexture(R(px + 22 + 6 * 22, y + 24, 34, 58), tWhite);
-                GUI.color = Color.white;
-
-                GUI.Label(R(textX, y + 10, textW, 50), s.name, dark);
-                GUI.Label(R(textX, y + 56, textW, 36), s.Unlocked ? "Unlocked" : "Score " + s.need + " to unlock", darkSmall);
-
-                Rect br = R(px + pw - btnW - 20, y + 22, btnW, 68);
-                if (!s.Unlocked) GUI.Box(br, "LOCKED", sBtnSmallOff);
-                else if (Save.Skin == i) GUI.Box(br, "ON", sBtnSel);
-                else if (Btn(br, "USE", sBtnSmall))
-                {
-                    Save.Skin = i;
-                    SpawnSnake(16, true);
+                    var sk = Skins.All[i];
+                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * 108, tileW, tileH);
+                    bool on = Save.Skin == i;
+                    if (GUI.Button(r, GUIContent.none, on ? sBtnSel : sk.Unlocked ? sBtn : sBtnOff) && sk.Unlocked && !on)
+                    { Sfx.I.Play("ui", 0.5f); Save.Skin = i; SpawnSnake(16, true); }
+                    for (int k = 0; k < 5; k++)
+                    {
+                        GUI.color = sk.Seg(k + 1, clock);
+                        GUI.DrawTexture(new Rect(r.x + (14 + k * 15) * ui, r.y + 30 * ui, 16 * ui, 38 * ui), tWhite);
+                    }
+                    GUI.color = Color.white;
+                    Label(new Rect(r.x + 100 * ui, r.y + 8 * ui, r.width - 110 * ui, 44 * ui), sk.name, name);
+                    Label(new Rect(r.x + 100 * ui, r.y + 52 * ui, r.width - 110 * ui, 36 * ui), on ? "Wearing" : sk.Unlocked ? "Tap to wear" : "Best score " + sk.need, sub);
                 }
             }
-            if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
+            else
+            {
+                var kind = (CosKind)(wardTab - 1);
+                var list = Cosmetic.Of(kind);
+                int eq = Cosmetic.Equipped(kind);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var c = list[i];
+                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * 108, tileW, tileH);
+                    bool on = eq == c.index;
+                    if (GUI.Button(r, GUIContent.none, on ? sBtnSel : c.Unlocked ? sBtn : sBtnOff) && c.Unlocked)
+                    {
+                        Sfx.I.Play("ui", 0.5f);
+                        Cosmetic.Equip(kind, on ? 0 : c.index);
+                        snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
+                    }
+                    Label(new Rect(r.x + 20 * ui, r.y + 8 * ui, r.width - 30 * ui, 44 * ui), c.name, name);
+                    Label(new Rect(r.x + 20 * ui, r.y + 52 * ui, r.width - 30 * ui, 36 * ui), on ? "Wearing · tap to take off" : c.Unlocked ? "Tap to wear" : c.Need, sub);
+                }
+            }
+            if (Btn(R(VW / 2 - 160, VH - 140, 320, 96), "BACK")) state = State.Title;
+        }
+
+        void DrawAwards()
+        {
+            const int per = 7;
+            int pages = (Ach.All.Length + per - 1) / per;
+            awardsPage = Mathf.Clamp(awardsPage, 0, pages - 1);
+            float pw = Mathf.Min(680, VW - 30), px = (VW - pw) / 2, top = 150, rowH = 118;
+            Label(R(0, 24, VW, 80), "AWARDS", sBig);
+            Label(R(0, 104, VW, 36), Ach.Count + " of " + Ach.All.Length + " earned", sSmall, Skins.H("FFF59D"));
+            Panel(R(px, top, pw, per * rowH + 20));
+            var name = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(28), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+            var sub = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(20), wordWrap = false, clipping = TextClipping.Clip };
+            var right = new GUIStyle(sub) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold };
+            for (int k = 0; k < per; k++)
+            {
+                int i = awardsPage * per + k;
+                if (i >= Ach.All.Length) break;
+                var a = Ach.All[i];
+                bool has = Ach.Has(a.id);
+                float y = top + 10 + k * rowH;
+                GUI.color = has ? Skins.H("FFC107") : new Color(0.75f, 0.75f, 0.72f);
+                GUI.DrawTexture(R(px + 22, y + 26, 54, 54), tBtnSel);
+                GUI.color = Color.white;
+                name.normal.textColor = has ? Skins.H("2E5D24") : Skins.H("7C8676");
+                sub.normal.textColor = Skins.H("6A7A63");
+                right.normal.textColor = has ? Skins.H("EF6C00") : Skins.H("8A9585");
+                GUI.Label(R(px + 96, y + 6, pw - 260, 44), a.name, name);
+                GUI.Label(R(px + 96, y + 46, pw - 120, 32), a.desc, sub);
+                string reward = "";
+                foreach (var c in Cosmetic.All) if (c.ach == a.id) reward = "Reward: " + c.name;
+                if (reward != "") GUI.Label(R(px + 96, y + 78, pw - 120, 30), reward, sub);
+                GUI.Label(R(px + pw - 200, y + 6, 180, 44), has ? "EARNED" : a.Progress, right);
+            }
+            float by = top + per * rowH + 40;
+            if (awardsPage > 0 && Btn(R(px, by, 150, 84), "<", sBtnSmall)) awardsPage--;
+            Label(R(0, by, VW, 84), (awardsPage + 1) + " / " + pages, sText);
+            if (awardsPage < pages - 1 && Btn(R(px + pw - 150, by, 150, 84), ">", sBtnSmall)) awardsPage++;
+            if (Btn(R(VW / 2 - 160, VH - 140, 320, 96), "BACK")) state = State.Title;
+        }
+
+        string toast; float toastT;
+        void DrawToast()
+        {
+            if (toastT <= 0f && Ach.Toasts.Count > 0)
+            {
+                toast = Ach.Toasts.Dequeue();
+                toastT = 3.4f;
+                Sfx.I.Play("best", 0.6f);
+            }
+            if (toastT <= 0f) return;
+            if (Event.current.type == EventType.Repaint) toastT -= Time.unscaledDeltaTime;
+            float a = Mathf.Clamp01(toastT * 3f) * Mathf.Clamp01((3.4f - toastT) * 4f);
+            float pw = Mathf.Min(620, VW - 40);
+            Rect r = R((VW - pw) / 2, VH * 0.58f, pw, 130);
+            GUI.color = new Color(1, 1, 1, a);
+            GUI.Box(r, GUIContent.none, sBtnSel);
+            var st = new GUIStyle(sText) { fontSize = F(27), richText = true };
+            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
+            Label(new Rect(r.x + 10 * ui, r.y + 38 * ui, r.width - 20 * ui, 86 * ui), toast, st);
+            GUI.color = Color.white;
         }
 
         void DrawSettings()
@@ -730,7 +852,6 @@ namespace Snake3D
             var left = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(28), fontStyle = FontStyle.Bold };
             Label(R(28, 42, 260, 40), "Apples " + apples, left);
             Label(R(28, 82, 260, 40), "Length " + snake.Length, left);
-            if (mode == Mode.Zen) Label(R(28, 122, 260, 40), "ZEN", left, Skins.H("B2EBF2"));
 
             if (combo > 1 && state == State.Playing)
             {

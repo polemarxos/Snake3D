@@ -6,13 +6,14 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 
 ## Features
 - **Smooth 3D steering** with a chase camera (or top-down, in Settings). The body follows the exact path of the head, so it traces every curve.
-- **Classic mode**: gets faster with every apple. **Zen mode**: no crashing, walls and trees just bounce you off.
+- **Classic mode**: gets faster with every apple.
+- **Awards**: 23 achievements. **Wardrobe**: skins, 10 hats, 7 glasses and 6 trails, unlocked by total points or awards (shown to other players online).
 - **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.
 - **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
 - **Combo**: eat within 3 seconds of the last snack for up to x5 points.
 - **Dash**: a quick burst of speed with a cooldown.
 - A new obstacle layout (trees, rocks, fallen logs) every game.
-- **7 skins** to unlock by score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
+- **7 skins** to unlock by best score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
 - Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
 
 ## Controls
@@ -47,6 +48,8 @@ Assets/Snake3D/Scripts/
   MeshKit.cs      low-poly mesh builder (icospheres, cones, trees, rocks, apples...)
   Sfx.cs          synthesised sound effects, ambience and generative music
   Core.cs         boot, save data, skins
+  Progress.cs     stats, achievements, cosmetics unlock rules
+  Cosmetics.cs    hat / glasses meshes, trail effects
 Assets/Snake3D/Resources/LowPoly.shader   vertex-colour flat-shaded lit shader
 Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry point
 Assets/Snake3D/Icon/                      app icon (regenerate with tools/make_icon.py)

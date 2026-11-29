@@ -34,7 +34,7 @@ namespace Snake3D
     {
         public Transform t;
         public Vector3 vel, spin;
-        public float life, max, size;
+        public float life, max, size, grav = 9f;
         public bool on;
     }
 
@@ -75,7 +75,7 @@ namespace Snake3D
             wingMesh = mb.Build("wing");
             mb = new MB(); Kit.Cone(mb, Matrix4x4.TRS(new Vector3(0, 0, -0.15f), Quaternion.Euler(90, 0, 0), Vector3.one), 4, 0.03f, 0.02f, 0.3f, Skins.H("2B2B2B")); bodyMesh = mb.Build("bfly");
 
-            for (int i = 0; i < 160; i++)
+            for (int i = 0; i < 260; i++)
             {
                 var go = MakeObj("bit", bitMesh, transform);
                 go.SetActive(false);
@@ -450,9 +450,28 @@ namespace Snake3D
                 b.spin = new Vector3(Rand(-400, 400), Rand(-400, 400), Rand(-400, 400));
                 b.max = b.life = Rand(0.5f, 0.9f);
                 b.size = size * Rand(0.7f, 1.3f);
+                b.grav = 9f;
                 b.t.localScale = Vector3.one * b.size;
                 Tint(b.t.GetComponent<Renderer>(), col, 0.2f);
             }
+        }
+
+        /// <summary>A single slow particle for cosmetic trails. rise &lt; 0 falls, &gt; 0 floats up.</summary>
+        public void Puff(Vector3 at, Color col, float size, float rise, float life, float glow)
+        {
+            Bit b = null;
+            foreach (var x in bits) if (!x.on) { b = x; break; }
+            if (b == null) return;
+            b.on = true;
+            b.t.gameObject.SetActive(true);
+            b.t.position = at;
+            b.vel = new Vector3(Rand(-0.3f, 0.3f), rise, Rand(-0.3f, 0.3f));
+            b.spin = new Vector3(Rand(-200, 200), Rand(-200, 200), Rand(-200, 200));
+            b.max = b.life = life * Rand(0.8f, 1.2f);
+            b.size = size * Rand(0.8f, 1.2f);
+            b.grav = rise < 0 ? 1.5f : 0f;
+            b.t.localScale = Vector3.one * b.size;
+            Tint(b.t.GetComponent<Renderer>(), col, glow);
         }
 
         // ---------------- per-frame ----------------
@@ -510,7 +529,7 @@ namespace Snake3D
                 if (!b.on) continue;
                 b.life -= dt;
                 if (b.life <= 0) { b.on = false; b.t.gameObject.SetActive(false); continue; }
-                b.vel += Vector3.down * 9f * dt;
+                b.vel += Vector3.down * b.grav * dt;
                 Vector3 p = b.t.position + b.vel * dt;
                 if (p.y < 0.05f) { p.y = 0.05f; b.vel = new Vector3(b.vel.x * 0.6f, -b.vel.y * 0.4f, b.vel.z * 0.6f); }
                 b.t.position = p;

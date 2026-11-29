@@ -41,7 +41,9 @@ namespace Snake3D
         readonly List<Renderer> segR = new List<Renderer>();
         readonly List<Vector3> segPos = new List<Vector3>();
         readonly List<float> bulges = new List<float>();
-        Transform head, tongue;
+        Transform head, tongue, spinner;
+        public int hat, glasses, trail;
+        float trailT;
         Renderer headR;
         Mesh segMesh;
         static Mesh sharedSeg;
@@ -88,6 +90,25 @@ namespace Snake3D
 
             for (int i = 0; i < length - 1; i++) AddSeg();
             Layout(0f);
+        }
+
+        /// <summary>Puts on a hat, glasses and a trail (0 = none).</summary>
+        public void Dress(int hatIndex, int glassesIndex, int trailIndex)
+        {
+            hat = hatIndex; glasses = glassesIndex; trail = trailIndex;
+            foreach (Transform c in head) if (c.name == "Hat" || c.name == "Glasses") Destroy(c.gameObject);
+            spinner = null;
+            if (hat > 0)
+            {
+                var h = world.MakeObj("Hat", CosMeshes.Hat(hat), head, false);
+                var sm = CosMeshes.HatSpinner(hat);
+                if (sm != null)
+                {
+                    spinner = world.MakeObj("Spinner", sm, h.transform, false).transform;
+                    spinner.localPosition = new Vector3(0, 0.62f, 0f);
+                }
+            }
+            if (glasses > 0) world.MakeObj("Glasses", CosMeshes.Glasses(glasses), head, false);
         }
 
         void AddSeg()
@@ -306,6 +327,17 @@ namespace Snake3D
             head.position = new Vector3(pos.x, 0.42f, pos.z);
             Vector3 hf = MathX.Dir(heading);
             head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(0, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
+
+            if (spinner != null) spinner.Rotate(0, 900f * dt * (boostT > 0 ? 2f : 1f), 0, Space.Self);
+            if (trail > 0 && alive && dt > 0f && N > 2)
+            {
+                trailT -= dt;
+                if (trailT <= 0f)
+                {
+                    trailT = boostT > 0 ? 0.03f : 0.06f;
+                    CosMeshes.TrailPuff(world, segPos[2] + Vector3.up * 0.35f, trail, time);
+                }
+            }
 
             // tongue flick
             tongueT -= dt;

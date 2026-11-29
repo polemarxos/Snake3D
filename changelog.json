@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Awards: 23 achievements to earn, with progress, and a pop-up when you get one.",
+      "Wardrobe: 10 hats, 7 glasses and 6 trails as well as the snake colours, unlocked with your total points or with awards. Other players see what you wear online.",
+      "Zen mode was removed.",
+      "Online: fixed a frozen green snake that appeared in the meadow during matches."
+    ]
+  },
+  {
     "version": "1.1.0",
     "date": "2026-11-29",
     "changes": [
