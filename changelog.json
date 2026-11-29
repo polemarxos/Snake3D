@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Devour balance: a snake can only swallow snakes that are at least a quarter of its size. Giants can't farm tiny newcomers any more; tiny and giant snakes just slide past each other.",
+      "Devour: when you're swallowed you come back at half your size instead of starting from 12 cm.",
+      "Devour: you come back in the area that suits your size, at the spot farthest from any snake that could eat you, with 5 seconds of blinking protection. Protection ends early once you start eating.",
+      "Devour: name tags only turn red for snakes that can really eat you, and green for snakes you can really eat."
+    ]
+  },
+  {
     "version": "1.10.2",
     "date": "2026-11-29",
     "changes": [

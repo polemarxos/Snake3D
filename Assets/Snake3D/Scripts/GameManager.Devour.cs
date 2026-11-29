@@ -41,6 +41,10 @@ namespace Snake3D
         const float DevR = 425f, DevTime = 600f, EatRatio = 0.95f, StartSize = 0.12f, GrowK = 0.3f;
         const float ZoneGarden = 80f, ZoneCity = 220f, RoadSub = 150f, RoadCity = 320f;
         const float GridCell = 16f, CritCell = 3f, CritEpoch = 120f;
+        const float SwallowRatio = 1.12f, MinPreyRatio = 0.25f, DevProtect = 5f, KeepOnDeath = 0.5f;
+
+        /// <summary>Can a snake of size a swallow one of size b? It must be clearly bigger, but b must be at least a quarter of a (too small to bother).</summary>
+        static bool CanSwallow(float a, float b) => a > b * SwallowRatio && b >= a * MinPreyRatio;
 
         static readonly EdDef[] EdDefs =
         {
@@ -449,7 +453,8 @@ namespace Snake3D
                 float hh = HeadR(s) + HeadR(o);
                 bool touch = (o.HeadXZ - h).sqrMagnitude < hh * hh || o.NearBody(h, HeadR(s) + 0.36f * o.size, 0);
                 if (!touch) continue;
-                if (s.size > o.size * 1.12f) return o;
+                if (CanSwallow(s.size, o.size)) return o;
+                if (o.size < s.size * MinPreyRatio || s.size < o.size * MinPreyRatio) continue; // far apart in size: slide past each other
                 s.DeflectFrom(-new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)));
                 s.protect = 0.35f;
                 if (s == snake && bounceCd <= 0f) { bounceCd = 0.6f; Note(o.displayName + " is too big to swallow!", 1.4f); }
@@ -496,8 +501,8 @@ namespace Snake3D
             {
                 if (o == null || o == s || !o.alive) continue;
                 float d = (o.HeadXZ - h).magnitude;
-                if (o.size > s.size * 1.12f && d < 7f * o.size) { target = h + (h - o.HeadXZ).normalized * 10f * s.size; break; }
-                if (s.size > o.size * 1.25f && d < 15f * s.size && o.size * o.size * 2f / (d + s.size) > best) { best = o.size * o.size * 2f / (d + s.size); target = o.HeadXZ; }
+                if (CanSwallow(o.size, s.size) && d < 7f * o.size) { target = h + (h - o.HeadXZ).normalized * 10f * s.size; break; }
+                if (CanSwallow(s.size, o.size * 1.1f) && d < 15f * s.size && o.size * o.size * 2f / (d + s.size) > best) { best = o.size * o.size * 2f / (d + s.size); target = o.HeadXZ; }
             }
             Vector2 to = target - h;
             float desired = Mathf.Atan2(to.x, to.y);
@@ -535,16 +540,16 @@ namespace Snake3D
             state = State.Ready;
         }
 
-        Snake MakeDevSnake(string id, string name, Skin skin, int skinIndex, Vector2 p, float heading)
+        Snake MakeDevSnake(string id, string name, Skin skin, int skinIndex, Vector2 p, float heading, float size = StartSize)
         {
             var s = new GameObject("Snake " + name).AddComponent<Snake>();
             s.transform.SetParent(transform, false);
-            s.size = StartSize;
+            s.size = size;
             s.Build(world, skin, new Vector3(p.x, 0, p.y), heading, 10);
             s.id = id; s.displayName = name; s.skinIndex = skinIndex;
             s.ghost = true;      // no self-crash, walls bounce
-            s.speed = DevSpeed(StartSize);
-            s.protect = 2f;
+            s.speed = DevSpeed(size);
+            s.protect = DevProtect;
             soloSnakes.Add(s);
             return s;
         }
@@ -581,6 +586,7 @@ namespace Snake3D
 
         void DevEat(Snake s, Edible e)
         {
+            if (s.protect > 0.4f) s.protect = 0f; // spawn protection ends once you start eating
             float rel = e.d.s / Mathf.Max(0.01f, s.size);
             GrowBy(s, e.d.s);
             RemoveEdible(e, true);
@@ -621,13 +627,40 @@ namespace Snake3D
             soloRespawn.Remove(s);
             soloSnakes.Remove(s);
             devPopping.Remove(s);
-            float a = Random.Range(0f, Mathf.PI * 2f);
-            Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * Random.Range(4f, ZoneGarden * 0.7f);
-            var n = MakeDevSnake(s.id, s.displayName, s == snake ? Skins.Current : Skins.All[Random.Range(1, Skins.All.Length)], s.skinIndex, p, a + Mathf.PI);
+            float size = RespawnSize(s.size);
+            Vector2 p = SafeDevSpot(size, soloSnakes, s, out float a);
+            var n = MakeDevSnake(s.id, s.displayName, s == snake ? Skins.Current : Skins.All[Random.Range(1, Skins.All.Length)], s.skinIndex, p, a, size);
             n.isBot = s.isBot;
             n.Dress(s.hat, s.glasses, s.trail);
             if (s == snake) { snake = n; camYaw = n.heading * Mathf.Rad2Deg; camLook = n.pos; cam.transform.position = n.pos + new Vector3(0, 0.5f, -0.6f); }
             Destroy(s.gameObject);
+        }
+
+        static float RespawnSize(float old) => Mathf.Max(StartSize, old * KeepOnDeath);
+
+        /// <summary>Where to come back: in the zone that suits your size, at the spot farthest from any snake that could swallow you.</summary>
+        static Vector2 SafeDevSpot(float size, List<Snake> all, Snake self, out float heading)
+        {
+            int zone = size < 0.6f ? 0 : size < 6f ? 1 : 2;
+            ZoneRange(zone, out float r0, out float r1);
+            if (zone == 0) r0 = 4f;
+            Vector2 best = Vector2.up * r0; float bestD = -1f;
+            for (int i = 0; i < 32; i++)
+            {
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                float rr = Mathf.Sqrt(Mathf.Lerp(r0 * r0, r1 * r1, Random.value));
+                if (OnRoad(rr, size)) continue;
+                Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * rr;
+                float d = 1e9f;
+                foreach (var o in all)
+                {
+                    if (o == null || o == self || !o.alive || !CanSwallow(o.size, size)) continue;
+                    d = Mathf.Min(d, (o.HeadXZ - p).magnitude / Mathf.Max(0.1f, o.size)); // distance measured in "their" body sizes
+                }
+                if (d > bestD) { bestD = d; best = p; }
+            }
+            heading = Mathf.Atan2(-best.x, -best.y) + Random.Range(-1f, 1f); // roughly toward the middle
+            return best;
         }
 
         void EndDevourSolo()
@@ -937,7 +970,7 @@ namespace Snake3D
                 if (s == null || s == snake || !s.alive) continue;
                 Vector3 sp = cam.WorldToScreenPoint(s.pos + Vector3.up * (1.2f * s.size + 0.4f));
                 if (sp.z <= 0) continue;
-                bool danger = s.size > snake.size * 1.12f, prey = snake.size > s.size * 1.12f;
+                bool danger = CanSwallow(s.size, snake.size), prey = CanSwallow(snake.size, s.size);
                 Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName + " " + SizeText(s.size), tag,
                     danger ? Skins.H("FF8A80") : prey ? Skins.H("B9F6CA") : Color.white);
             }

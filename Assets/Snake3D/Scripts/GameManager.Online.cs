@@ -465,17 +465,17 @@ namespace Snake3D
             Announce();
         }
 
-        Snake MakeSnake(Member m, Vector3 pos, float heading, int length, bool remote)
+        Snake MakeSnake(Member m, Vector3 pos, float heading, int length, bool remote, float devSize = StartSize)
         {
             var s = new GameObject("Snake " + m.n).AddComponent<Snake>();
             s.transform.SetParent(transform, false);
-            if (roomMode == 4) s.size = StartSize;
+            if (roomMode == 4) s.size = devSize;
             s.Build(world, Skins.All[m.sk], pos, heading, length);
             s.id = m.p; s.displayName = m.n; s.skinIndex = m.sk; s.isBot = m.bot; s.remote = remote;
             s.speed = 5.2f;
             s.rivals = roomMode == 4 ? null : allSnakes;
             s.ghost = roomMode == 4; // Devour: walls bounce, snake contacts are handled by size
-            s.protect = 2f;
+            s.protect = roomMode == 4 ? DevProtect : 2f;
             s.team = m.team;
             s.Dress(m.ht, m.gl, m.tr);
             if (remote) s.InitNet(pos, heading);
@@ -760,13 +760,14 @@ namespace Snake3D
         {
             m.respawnAt = -1f;
             Vector2 p = world.FreeSpot(allSnakes, 7f);
-            if (roomMode == 4) { float ra = UnityEngine.Random.Range(0f, Mathf.PI * 2f); p = new Vector2(Mathf.Sin(ra), Mathf.Cos(ra)) * UnityEngine.Random.Range(4f, ZoneGarden * 0.7f); }
             float h = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
             // face away from the hedge
             if (p.magnitude > World.R * 0.5f) h = Mathf.Atan2(-p.x, -p.y) + UnityEngine.Random.Range(-0.6f, 0.6f);
             var old = m.snake;
+            float devSize = old != null ? RespawnSize(old.size) : StartSize;
+            if (roomMode == 4) p = SafeDevSpot(devSize, allSnakes, old, out h); // Devour: keep half your size, come back far from hunters
             if (old != null) { allSnakes.Remove(old); popping.Remove(old); Destroy(old.gameObject); }
-            m.snake = MakeSnake(m, new Vector3(p.x, 0, p.y), h, 8, remote: false);
+            m.snake = MakeSnake(m, new Vector3(p.x, 0, p.y), h, roomMode == 4 ? 10 : 8, remote: false, devSize: devSize);
             if (m.p == myPid)
             {
                 snake = m.snake;
