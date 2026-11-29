@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-11-29",
+    "changes": [
+      "New mode: DEVOUR. A big world that goes from a garden to a town to a city. Eat anything smaller than you to grow: ants, beetles and frogs, then cats, dogs, people, bikes, trees and cars, then buses, houses, shops, towers and skyscrapers. Things that are still too big just bounce you off.",
+      "In Devour a bigger snake swallows a smaller one whole, and the swallowed snake comes back small 3 seconds later. Rounds last 3 minutes and the biggest snake wins.",
+      "Play Devour solo against 3 computer snakes, or online: the host picks Devour as the room mode.",
+      "The camera pulls back as you grow, so a giant snake can see the whole city.",
+      "4 new awards: Big Appetite, Skyline Snack, Snake Eater and Top of the Food Chain."
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-11-29",
     "changes": [

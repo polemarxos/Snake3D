@@ -49,8 +49,8 @@ namespace Snake3D
 
         // online game modes
         int roomMode;   // 0 free-for-all, 1 teams 2v2, 2 king of the hill, 3 last snake standing
-        static readonly string[] ModeNames = { "Free-for-all", "Teams 2v2", "King of the Hill", "Last Snake Standing" };
-        static readonly string[] ModeInfo = { "Most points in 3 minutes wins", "Red vs blue: teammates pass through each other", "Stay inside the glowing ring for +5 points a second", "No respawns: the last snake alive wins" };
+        static readonly string[] ModeNames = { "Free-for-all", "Teams 2v2", "King of the Hill", "Last Snake Standing", "Devour" };
+        static readonly string[] ModeInfo = { "Most points in 3 minutes wins", "Red vs blue: teammates pass through each other", "Stay inside the glowing ring for +5 points a second", "No respawns: the last snake alive wins", "Eat everything smaller, swallow smaller snakes: biggest wins" };
         static readonly Color[] TeamCol = { new Color(0.9f, 0.25f, 0.22f), new Color(0.15f, 0.5f, 0.95f) };
         Vector2 zone; bool zoneOn; float zoneT; Transform zoneRing; static Mesh zoneMesh;
         string survivor;
@@ -317,6 +317,20 @@ namespace Snake3D
                     if (m.f != hostPid) return;
                     EndMatch(m.m, m.by);
                     return;
+                case "ed":   // a player ate a world object: host tells everyone
+                    if (!isHost) return;
+                    if (edById.TryGetValue(m.i, out var ed0)) RemoveEdible(ed0, true);
+                    Send(new NetMsg { k = "edx", fd = new[] { m.i }, p = m.p });
+                    return;
+                case "edx":
+                    if (m.fd != null) foreach (int id in m.fd) if (edById.TryGetValue(id, out var ed1)) RemoveEdible(ed1, true);
+                    return;
+                case "eda":
+                    if (m.fa != null) foreach (var nf in m.fa) if (!edById.ContainsKey(nf.i)) SpawnEdible(EdDefs[Mathf.Clamp(nf.t, 0, EdDefs.Length - 1)], nf.i, new Vector2(nf.x, nf.z), nf.x * 7f, nf.z * 3f, 0f, 1, nf.i % 3);
+                    return;
+                case "gulp":
+                    OnGulp(m.p, m.by);
+                    return;
                 case "emo":
                     if (members.ContainsKey(m.p)) ShowBubble(m.p, m.i);
                     return;
@@ -348,7 +362,7 @@ namespace Snake3D
                     if (m.snake != null) { allSnakes.Remove(m.snake); Destroy(m.snake.gameObject); }
                     m.snake = MakeSnake(m, pos, h, Mathf.Max(4, len), remote: true);
                 }
-                if (m.snake.alive) m.snake.NetState(pos, h, sp, len, a[10] == "1", a.Length > 11 ? I(a[11]) : 0);
+                if (m.snake.alive) m.snake.NetState(pos, h, sp, len, a[10] == "1", a.Length > 11 ? I(a[11]) : 0, a.Length > 12 ? F(a[12]) : 0f);
             }
             else if (m.snake != null && m.snake.alive) KillSnake(m.snake);
         }
@@ -362,7 +376,7 @@ namespace Snake3D
             if (!isHost || members.Count < 2) { Note("Add a bot or wait for a player"); return; }
             int seed = UnityEngine.Random.Range(1, 1 << 20);
             int mapIdx = Maps.Random();
-            LoadMap(seed, mapIdx);
+            if (roomMode == 4) LoadDevour(seed); else LoadMap(seed, mapIdx);
             var arr = RosterArray();
             for (int i = 0; i < arr.Length; i++)
             {
@@ -372,7 +386,7 @@ namespace Snake3D
                 arr[i].s = 0;
             }
             var foods = new List<NetFood>();
-            for (int i = 0; i < 3 + arr.Length; i++)
+            for (int i = 0; i < (roomMode == 4 ? 0 : 3 + arr.Length); i++)
             {
                 Vector2 p = world.FreeSpot(null);
                 var f = world.SpawnFoodAt(FoodKind.Apple, world.NewFoodId(), p, clock, Color.white);
@@ -415,7 +429,7 @@ namespace Snake3D
             Run.Reset(true);
             if (!hostSide)
             {
-                LoadMap(m.seed, m.map);
+                if (m.gm == 4) LoadDevour(m.seed); else LoadMap(m.seed, m.map);
                 ApplyFood(m);
             }
             mode = Mode.Online;
@@ -436,7 +450,7 @@ namespace Snake3D
                 mem.team = roomMode == 1 ? nm.tm : -1;
                 mem.score = 0; mem.respawnAt = -1f; mem.zoneAcc = 0f;
                 bool local = mem.Local(this);
-                mem.snake = MakeSnake(mem, new Vector3(nm.x, 0, nm.z), nm.h, 8, remote: !local);
+                mem.snake = MakeSnake(mem, new Vector3(nm.x, 0, nm.z), nm.h, m.gm == 4 ? 10 : 8, remote: !local);
                 if (nm.p == myPid) snake = mem.snake;
             }
             if (snake == null || !members.ContainsKey(myPid)) { LeaveRoom(false); Note("Could not join that game"); StartAttractKeepNet(State.OnlineMenu); return; }
@@ -456,7 +470,8 @@ namespace Snake3D
             s.Build(world, Skins.All[m.sk], pos, heading, length);
             s.id = m.p; s.displayName = m.n; s.skinIndex = m.sk; s.isBot = m.bot; s.remote = remote;
             s.speed = 5.2f;
-            s.rivals = allSnakes;
+            s.rivals = roomMode == 4 ? null : allSnakes;
+            s.ghost = roomMode == 4; // Devour: walls bounce, snake contacts are handled by size
             s.protect = 2f;
             s.team = m.team;
             s.Dress(m.ht, m.gl, m.tr);
@@ -573,6 +588,8 @@ namespace Snake3D
             bool playing = state == State.Playing;
             if (playing) { matchLeft -= dt; RunProgress(); }
 
+            if (roomMode == 4) DevourOnlineStep(dt, playing);
+            else {
             // my snake
             if (playing && snake != null)
             {
@@ -610,6 +627,8 @@ namespace Snake3D
                     else if (m.respawnAt > 0 && clock >= m.respawnAt) Respawn(m);
                 }
                 else if (s != null && s.alive && playing) s.StepRemote(dt);
+            }
+
             }
 
             // King of the Hill: points while the head is inside the ring
@@ -658,7 +677,7 @@ namespace Snake3D
             // host: clock, timeouts, lobby refresh
             if (isHost)
             {
-                if (playing)
+                if (playing && roomMode != 4)
                 {
                     powerT -= dt;
                     if (powerT <= 0f)
@@ -714,7 +733,7 @@ namespace Snake3D
             var s = m.snake;
             int sc = m.p == myPid ? score : m.score;
             string line = m.p + "|" + seq + "|" + s.pos.x.ToString("0.00", IC) + "|" + s.pos.z.ToString("0.00", IC) + "|" + s.heading.ToString("0.000", IC) + "|" +
-                          s.CurrentSpeed.ToString("0.00", IC) + "|" + s.Length + "|" + (s.alive ? "1" : "0") + "|" + sc + "|" + m.sk + "|" + (s.boostT > 0 ? "1" : "0") + "|" + s.Fx;
+                          s.CurrentSpeed.ToString("0.00", IC) + "|" + s.Length + "|" + (s.alive ? "1" : "0") + "|" + sc + "|" + m.sk + "|" + (s.boostT > 0 ? "1" : "0") + "|" + s.Fx + "|" + s.size.ToString("0.00", IC);
             mq?.Publish(RoomTopic(roomId) + "s", line);
         }
 
@@ -852,6 +871,7 @@ namespace Snake3D
             bool won = ranking.Count > 0 && ranking[0].p == myPid;
             if (roomMode == 1 && members.TryGetValue(myPid, out var meT)) won = WinningTeam() == meT.team;
             Stats.Add(Stats.OnlineGames);
+            if (roomMode == 4 && won) Stats.Add(Stats.DevourWins);
             if (won) Stats.Add(Stats.OnlineWins);
             AddPoints(score);
             ScoreForRanks(score);
@@ -1025,7 +1045,7 @@ namespace Snake3D
                 var info = kv.Value.info;
                 float y = top + 12 + shown * rowH;
                 GUI.Label(R(px + 24, y + 4, pw - 220, 44), info.name, dark);
-                GUI.Label(R(px + 24, y + 46, pw - 220, 36), ModeNames[Mathf.Clamp(info.md, 0, 3)] + " · " + info.n + "/" + info.max + (info.st == "playing" ? " · playing" : ""), darkSmall);
+                GUI.Label(R(px + 24, y + 46, pw - 220, 36), ModeNames[Mathf.Clamp(info.md, 0, 4)] + " · " + info.n + "/" + info.max + (info.st == "playing" ? " · playing" : ""), darkSmall);
                 bool open = info.st == "open" && info.n < info.max;
                 Rect br = R(px + pw - 180, y + 12, 156, 68);
                 if (open) { if (Btn(br, "JOIN", sBtnSmall)) JoinRoom(kv.Key); }
@@ -1085,7 +1105,7 @@ namespace Snake3D
             float by = top + rowH * MaxPlayers + 40, bw = 480;
             if (isHost)
             {
-                if (Btn(R(cx - bw / 2, by, bw, 84), "MODE: " + ModeNames[roomMode], sBtnSmall)) { roomMode = (roomMode + 1) % 4; SendRoster(); Announce(); }
+                if (Btn(R(cx - bw / 2, by, bw, 84), "MODE: " + ModeNames[roomMode], sBtnSmall)) { roomMode = (roomMode + 1) % 5; SendRoster(); Announce(); }
                 Label(R(0, by + 86, VW, 34), ModeInfo[roomMode], new GUIStyle(sSmall) { fontSize = F(20) });
                 if (members.Count < MaxPlayers && Btn(R(cx - bw / 2, by + 126, bw, 90), "ADD BOT")) AddBot();
                 if (Btn(R(cx - bw / 2, by + 232, bw, 100), "START", members.Count >= 2 ? sBtnSel : sBtnOff)) HostStart();
@@ -1101,7 +1121,7 @@ namespace Snake3D
 
         void DrawOnlineHud()
         {
-            Label(R(0, 30, VW, 90), score.ToString(), sBig);
+            Label(R(0, 30, VW, 90), roomMode == 4 ? "SIZE " + snake.size.ToString("0.0") : score.ToString(), sBig);
             int secs = Mathf.Max(0, Mathf.CeilToInt(matchLeft));
             Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 15 ? Skins.H("FF8A65") : Color.white);
 
@@ -1118,7 +1138,7 @@ namespace Snake3D
                 GUI.DrawTexture(R(24, y + 8, 22, 22), tWhite);
                 GUI.color = Color.white;
                 Label(R(54, y, 200, 38), (i + 1) + ". " + m.n, row, m.p == myPid ? Skins.H("FFF59D") : Color.white);
-                Label(R(54, y, 220, 38), m.score.ToString(), new GUIStyle(row) { alignment = TextAnchor.MiddleRight }, m.p == myPid ? Skins.H("FFF59D") : Color.white);
+                Label(R(54, y, 220, 38), roomMode == 4 ? (m.score / 100f).ToString("0.0") : m.score.ToString(), new GUIStyle(row) { alignment = TextAnchor.MiddleRight }, m.p == myPid ? Skins.H("FFF59D") : Color.white);
             }
 
             var modeLine = new GUIStyle(sSmall) { fontSize = F(26), fontStyle = FontStyle.Bold, richText = true };
@@ -1211,7 +1231,7 @@ namespace Snake3D
                 GUI.DrawTexture(R(px + 26, y + 18, 48, 48), tWhite);
                 GUI.color = Color.white;
                 GUI.Label(R(px + 92, y, pw - 260, 84), (i + 1) + ". " + m.n, dark);
-                GUI.Label(R(px + pw - 180, y, 156, 84), m.score.ToString(), right);
+                GUI.Label(R(px + pw - 180, y, 156, 84), roomMode == 4 ? "size " + (m.score / 100f).ToString("0.0") : m.score.ToString(), right);
             }
             float bw = 440, cx = VW / 2, by = top + 100 + n * 96;
             if (newBest) Label(R(0, by - 30, VW, 40), "New online best!", sSmall, Skins.H("FFE082"));

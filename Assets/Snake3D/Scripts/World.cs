@@ -41,7 +41,7 @@ namespace Snake3D
     /// <summary>The meadow: terrain, scenery, obstacles, food, butterflies and particle bits.</summary>
     public class World : MonoBehaviour
     {
-        public const float R = 30f; // playable radius
+        public static float R = 30f; // playable radius (Devour's town is bigger)
 
         public Material mat;
         public readonly List<Obstacle> obstacles = new List<Obstacle>();
@@ -144,13 +144,15 @@ namespace Snake3D
         public MapDef map;
         public float foodGlow;
         int builtBiome = -1;
+        float builtR = -1f;
         Transform sceneryRoot;
 
         /// <summary>Rebuilds terrain and scenery for a landscape (only when it changes).</summary>
         void SetBiome(int index)
         {
-            if (index == builtBiome) return;
+            if (index == builtBiome && Mathf.Approximately(R, builtR)) return;
             builtBiome = index;
+            builtR = R;
             biome = Maps.Biomes[index];
             DestroyWithMeshes(sceneryRoot);
             DestroyWithMeshes(cloudRoot);
@@ -210,7 +212,7 @@ namespace Snake3D
 
             // Hedge of bushes around the arena + little fence posts
             var hedge = new MB();
-            int bushes = 130;
+            int bushes = Mathf.RoundToInt(130 * R / 30f);
             for (int i = 0; i < bushes; i++)
             {
                 float a = i * Mathf.PI * 2 / bushes + Rand(-0.01f, 0.01f);
@@ -319,7 +321,7 @@ namespace Snake3D
             }
         }
 
-        static readonly Vector3 PondCenter = new Vector3(-48f, 0f, 30f);
+        static Vector3 PondCenter => new Vector3(-(R + 18f), 0f, R);
         static bool InPond(Vector3 p, float margin) => Vector2.Distance(new Vector2(p.x, p.z), new Vector2(PondCenter.x, PondCenter.z)) < 8f + margin;
 
         // ---------------- per-game layout ----------------
@@ -327,9 +329,11 @@ namespace Snake3D
 
         /// <summary>Builds a map: its landscape (if different) and an obstacle layout from the seed.
         /// The same seed and map give the same obstacles on every phone.</summary>
-        public void NewLayout(int seed, int mapIndex)
+        public void NewLayout(int seed, int mapIndex) => NewLayout(seed, Maps.All[Mathf.Clamp(mapIndex, 0, Maps.All.Length - 1)]);
+
+        public void NewLayout(int seed, MapDef def)
         {
-            map = Maps.All[Mathf.Clamp(mapIndex, 0, Maps.All.Length - 1)];
+            map = def;
             SetBiome(map.biome);
             rng = new System.Random(seed);
             if (layoutRoot != null) Destroy(layoutRoot.gameObject);
@@ -344,6 +348,8 @@ namespace Snake3D
 
             switch (map.pattern)
             {
+                case Pattern.Empty:
+                    break;
                 case Pattern.Scatter:
                     ScatterProps(Mathf.RoundToInt((9 + rng.Next(5)) * d), Mathf.RoundToInt((7 + rng.Next(4)) * d), 2 + rng.Next(2));
                     break;

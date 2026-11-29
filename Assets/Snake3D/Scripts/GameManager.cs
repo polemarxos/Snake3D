@@ -140,6 +140,7 @@ namespace Snake3D
         /// <summary>Builds a map and applies its sky, fog and light.</summary>
         void LoadMap(int seed, int index)
         {
+            if (devActive || World.R != 30f) ClearDevour();
             world.NewLayout(seed, index);
             var b = world.biome;
             SetWeather(PickWeather(b));
@@ -240,6 +241,7 @@ namespace Snake3D
                     break;
 
                 case State.Playing:
+                    if (mode == Mode.Devour) { DevourSoloTick(dt); break; }
                     playTime += dt;
                     if (mode == Mode.Online) { OnlineTick(dt); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
                     ReadControls(dt);
@@ -273,6 +275,7 @@ namespace Snake3D
                 if (snake != null) snake.Recolor(clock);
                 foreach (var s in allSnakes) if (s != null && s != snake) s.Recolor(clock);
                 if (boss != null) boss.Recolor(clock);
+                foreach (var s in soloSnakes) if (s != null && s != snake) s.Recolor(clock);
                 for (int i = popups.Count - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 1.1f) popups.RemoveAt(i); }
                 comboPulse = Mathf.Max(0, comboPulse - dt * 2.5f);
             }
@@ -635,6 +638,11 @@ namespace Snake3D
             if (snake == null) return;
             var cs = CamSnake();
             Vector3 head = cs.pos;
+            // bigger snakes (Devour) see further: pull the camera back and push the fog out
+            float zs = Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
+            RenderSettings.fogStartDistance = 55f * zs;
+            RenderSettings.fogEndDistance = 240f * zs;
+            cam.farClipPlane = 420f * zs;
             Vector3 target, look;
             bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
@@ -659,9 +667,9 @@ namespace Snake3D
                 // high above, turning with the snake so its heading always points up the screen
                 camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
                 Quaternion q = Quaternion.Euler(0, camYaw, 0);
-                float hgt = 17f + Mathf.Min(cs.Length * 0.04f, 5f);
-                target = head + q * new Vector3(0, hgt, -4.5f);
-                look = head + q * Vector3.forward * 3f;
+                float hgt = (17f + Mathf.Min(cs.Length * 0.04f, 5f)) * zs;
+                target = head + q * new Vector3(0, hgt, -4.5f * zs);
+                look = head + q * Vector3.forward * 3f * zs;
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.12f);
             }
             else
@@ -670,8 +678,8 @@ namespace Snake3D
                 {
                     camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
                     Quaternion q = Quaternion.Euler(0, camYaw, 0);
-                    target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow);
-                    look = head + q * Vector3.forward * 3.2f + Vector3.up * 0.3f;
+                    target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow) * zs;
+                    look = head + q * Vector3.forward * 3.2f * zs + Vector3.up * 0.3f * zs;
                 }
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.1f);
             }
@@ -801,7 +809,7 @@ namespace Snake3D
                 case State.Playing: DrawHud(); break;
                 case State.Paused: DrawHud(); DrawPaused(); break;
                 case State.Dying: DrawHud(); break;
-                case State.Over: if (mode == Mode.Online) DrawOnlineOver(); else DrawOver(); break;
+                case State.Over: if (mode == Mode.Online) DrawOnlineOver(); else if (mode == Mode.Devour) DrawDevourOver(); else DrawOver(); break;
                 case State.OnlineMenu: DrawOnlineMenu(); break;
                 case State.Lobby: DrawLobby(); break;
             }
@@ -824,12 +832,13 @@ namespace Snake3D
             Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
             Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);
 
-            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>   ·   Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
+            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Devour <b>" + (Save.Best(Mode.Devour) / 100f).ToString("0.0") + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
             Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
 
             float bw = 480, bh = 100, y = VH - 740;
-            if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY CLASSIC")) StartGame(Mode.Classic);
-            Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Gets faster. Don't crash.", sSmall);
+            if (Btn(R(cx - bw / 2, y, bw / 2 - 8, bh), "CLASSIC")) StartGame(Mode.Classic);
+            if (Btn(R(cx + 8, y, bw / 2 - 8, bh), "DEVOUR", sBtnSel)) StartDevourSolo();
+            Label(R(cx - bw / 2 - 60, y + bh + 2, bw + 120, 36), "Classic: don't crash  ·  Devour: eat everything smaller", sSmall);
             y += bh + 56;
             bool dd = Daily.DoneToday;
             if (Btn(R(cx - bw / 2, y, bw, bh), dd ? "DAILY  DONE" : "DAILY CHALLENGE", dd ? sBtnOff : sBtn)) StartGame(Mode.Classic, true);
@@ -1037,6 +1046,7 @@ namespace Snake3D
 
         void DrawHud()
         {
+            if (mode == Mode.Devour) { DrawDevourHud(); return; }
             DrawPowers();
             if (mode == Mode.Online) { DrawOnlineHud(); return; }
             Label(R(0, 34, VW, 100), score.ToString(), sBig);

@@ -15,7 +15,8 @@ namespace Snake3D
 
         // keys
         public const string Points = "points", Golden = "golden", Butterflies = "bfly", Dashes = "dash", Kills = "kills",
-            OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies", Bosses = "bosses";
+            OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies", Bosses = "bosses",
+            DevourEats = "deveats", Skyscrapers = "skyscr", People = "people", SnakesEaten = "snakeeat", DevourWins = "devwins";
         public static int Apples => Save.TotalApples;
         public static int Games => Save.Games;
     }
@@ -24,11 +25,11 @@ namespace Snake3D
     public static class Run
     {
         public static int score, maxLen, maxCombo, butterflies, apples;
-        public static float classicTime;
+        public static float classicTime, maxDevSize;
         public static bool online, onlineFinished, onlineWon, crashedOnline;
         public static void Reset(bool isOnline)
         {
-            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f; butterflies = 0; apples = 0;
+            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f; butterflies = 0; apples = 0; maxDevSize = 0f;
             online = isOnline; onlineFinished = onlineWon = crashedOnline = false;
         }
     }
@@ -77,6 +78,10 @@ namespace Snake3D
             new AchDef("shield1", "Close Call", "Let a shield save you", () => Stats.Get(Stats.ShieldSaves) >= 1),
             new AchDef("slayer", "Giant Slayer", "Make a giant snake crash", () => Stats.Get(Stats.Bosses) >= 1),
             new AchDef("slayer5", "Monster Hunter", "Defeat 5 giant snakes", () => Stats.Get(Stats.Bosses) >= 5, () => Stats.Get(Stats.Bosses), 5),
+            new AchDef("dev5", "Big Appetite", "Reach size 5 in Devour", () => Run.maxDevSize >= 5f),
+            new AchDef("devsky", "Skyline Snack", "Eat a skyscraper in Devour", () => Stats.Get(Stats.Skyscrapers) >= 1),
+            new AchDef("devsnake", "Snake Eater", "Swallow 10 snakes in Devour", () => Stats.Get(Stats.SnakesEaten) >= 10, () => Stats.Get(Stats.SnakesEaten), 10),
+            new AchDef("devwin", "Top of the Food Chain", "Be the biggest snake in a Devour round", () => Stats.Get(Stats.DevourWins) >= 1),
             new AchDef("pts10k", "Point Hoarder", "Earn 10,000 points in total", () => Stats.Get(Stats.Points) >= 10000, () => Stats.Get(Stats.Points), 10000),
         };
 

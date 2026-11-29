@@ -255,8 +255,9 @@ namespace Snake3D
         }
 
         // ---------------- network-driven snakes ----------------
-        public void NetState(Vector3 p, float h, float spd, int len, bool boost, int fx = 0)
+        public void NetState(Vector3 p, float h, float spd, int len, bool boost, int fx = 0, float sz = 0f)
         {
+            if (sz > 0.1f) size = Mathf.Lerp(size, sz, 0.5f);
             shield = (fx & 1) != 0; ghostT = (fx & 2) != 0 ? 0.3f : 0f; doubleT = (fx & 4) != 0 ? 0.3f : 0f; magnetT = (fx & 8) != 0 ? 0.3f : 0f;
             netPos = p; netH = h; netSpeed = spd; netT = 0f;
             boostT = boost ? 0.2f : 0f;
@@ -291,6 +292,8 @@ namespace Snake3D
         {
             foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = v;
         }
+
+        public void DeflectFrom(Vector2 normal) => Deflect(normal);
 
         void Deflect(Vector2 normal)
         {

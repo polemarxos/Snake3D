@@ -20,7 +20,7 @@ namespace Snake3D
         }
     }
 
-    public enum Mode { Classic = 0, Zen = 1, Online = 2 }
+    public enum Mode { Classic = 0, Zen = 1, Online = 2, Devour = 3 }
 
     public static class Save
     {

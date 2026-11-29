@@ -4,7 +4,7 @@ namespace Snake3D
 {
     public enum Tall { Pine, Round, Autumn, SnowPine, Cactus, DeadTree, Willow, Lollipop, Palm, Mushroom, Blossom }
     public enum Rocky { Grey, Pumpkin, Ice, Sandstone, Lava, Mossy, Gumdrop, BeachRock }
-    public enum Pattern { Scatter, Ring, Cross, Islands, Spiral, Pillars, Walls, Rows }
+    public enum Pattern { Scatter, Ring, Cross, Islands, Spiral, Pillars, Walls, Rows, Empty }
 
     /// <summary>Look of a map: ground, sky, light, props.</summary>
     public class Biome
@@ -67,7 +67,13 @@ namespace Snake3D
             new Biome { name = "Blossom", g1 = H("88C068"), g2 = H("9ACC78"), g3 = H("74AE58"), grass = H("7CBE5A"), sky = H("F4CCDA"), sun = H("FFF4F0"),
                 ambSky = H("F4D4E0"), ambEq = H("C8D0B0"), ambGround = H("7A8A60"), hedge = H("5EA84A"), path = H("E8C8B0"), pond = H("7AC8F0"),
                 mountain = H("A8A0C0"), cap = Color.white, cloud = Color.white, log = H("8B5E3C"), tall = Tall.Blossom, tall2 = Tall.Round, rock = Rocky.Grey },
+            // 11: Devour's garden-town-city (not in the random map list)
+            new Biome { name = "Town", g1 = H("78C04A"), g2 = H("8CCB55"), g3 = H("66B040"), grass = H("5EA83C"), sky = H("9CD2EE"), sun = H("FFF1D6"),
+                ambSky = H("9FC4E0"), ambEq = H("8DB08A"), ambGround = H("5E7A4A"), hedge = H("4C9A3C"), path = H("B8B8B0"), pond = H("4BB4E0"),
+                mountain = H("7A98A6"), cap = Color.white, cloud = Color.white, log = H("8B5E3C"), grassCount = 1400, tall = Tall.Round, tall2 = Tall.Pine, rock = Rocky.Grey },
         };
+
+        public static readonly MapDef DevourMap = new MapDef("Garden Town", 11, Pattern.Empty);
 
         public static readonly MapDef[] All =
         {
