@@ -661,9 +661,13 @@ namespace Snake3D
             }
             else if (Save.TopDown)
             {
-                target = head + new Vector3(0, 19f + Mathf.Min(cs.Length * 0.04f, 5f), -6.5f);
-                look = head;
-                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.15f);
+                // high above, turning with the snake so its heading always points up the screen
+                camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
+                Quaternion q = Quaternion.Euler(0, camYaw, 0);
+                float hgt = 17f + Mathf.Min(cs.Length * 0.04f, 5f);
+                target = head + q * new Vector3(0, hgt, -4.5f);
+                look = head + q * Vector3.forward * 3f;
+                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.12f);
             }
             else
             {

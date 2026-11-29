@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.5.1",
+    "date": "2026-11-29",
+    "changes": [
+      "Top-down camera now turns with your snake, so it always heads up the screen and left/right swipes match what you see."
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-11-29",
     "changes": [
