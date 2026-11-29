@@ -733,6 +733,7 @@ namespace Snake3D
                 b.pos += b.vel * dt;
                 b.pos.y = Mathf.Max(0.5f, b.pos.y);
                 b.t.position = b.pos;
+                if (Rand() < dt * 7f) Puff(b.pos + Vector3.down * 0.1f, Color.Lerp(Color.white, Skins.H("FFF59D"), Rand()), 0.07f, -0.3f, 0.7f, 1f); // sparkle trail so they're easy to spot
                 Vector3 flat = new Vector3(b.vel.x, 0, b.vel.z);
                 if (flat.sqrMagnitude > 0.01f) b.t.rotation = Quaternion.Slerp(b.t.rotation, Quaternion.LookRotation(flat), MathX.Damp(6f, dt));
                 float flap = Mathf.Sin(now * 22f + b.phase) * 55f;

@@ -160,6 +160,7 @@ namespace Snake3D
         }
 
         bool dailyRun;
+        bool ButterflyDay => dailyRun && Daily.Kind == Daily.Goal.Butterflies && !Daily.DoneToday;
 
         void StartGame(Mode m, bool daily = false)
         {
@@ -174,7 +175,7 @@ namespace Snake3D
             newBest = false; unlockMsg = null;
             bestBefore = Save.BestAny;
             Run.Reset(false);
-            nextButterfly = clock + Random.Range(12f, 20f);
+            nextButterfly = clock + (ButterflyDay ? 3f : Random.Range(8f, 14f));
             powerT = Random.Range(8f, 14f);
             popups.Clear();
             readyT = 1.8f; lastCount = 4;
@@ -242,7 +243,7 @@ namespace Snake3D
                     MagnetPull(snake, dt);
                     CheckEating();
                     PowerSpawnTick(dt);
-                    if (world.butterflies.Count == 0 && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + Random.Range(18f, 32f); }
+                    if (world.butterflies.Count < (ButterflyDay ? 2 : 1) && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + (ButterflyDay ? Random.Range(5f, 9f) : Random.Range(16f, 26f)); }
                     if (combo > 1 && clock - lastEat > 3f) combo = 1;
                     Sfx.I.intense = apples >= 20;
                     if (mode == Mode.Classic) Run.classicTime += dt;

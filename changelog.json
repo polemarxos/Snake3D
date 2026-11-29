@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4.1",
+    "date": "2026-11-29",
+    "changes": [
+      "Softer, more natural light on every map: sand, snow and candy maps are no longer washed out white.",
+      "Daily challenge: on butterfly days, butterflies come out every few seconds (two at a time), and every butterfly now leaves a sparkle trail so it's easy to spot."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-11-29",
     "changes": [

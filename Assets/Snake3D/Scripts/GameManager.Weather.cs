@@ -134,8 +134,11 @@ namespace Snake3D
         /// <summary>Remembers the map's light (after weather) as the "day" look.</summary>
         void StoreBaseLight(Biome b)
         {
-            baseSky = b.sky; baseSun = b.sun; baseSunI = b.sunI;
-            baseAmbSky = b.ambSky; baseAmbEq = b.ambEq; baseAmbGround = b.ambGround;
+            // Light adds up to about 1 on flat ground, so pale maps (sand, snow) keep their colours instead of turning white.
+            float amb = b.name == "Night" ? 0.9f : 0.45f;
+            baseSky = b.sky; baseSun = b.sun; baseSunI = b.sunI * (b.name == "Night" ? 1f : 0.7f);
+            baseAmbSky = b.ambSky * amb; baseAmbEq = b.ambEq * amb; baseAmbGround = b.ambGround * amb;
+            baseAmbSky.a = baseAmbEq.a = baseAmbGround.a = 1f;
             if (weather == Wx.Rain)
             {
                 Color grey = Skins.H("8C98A4");
