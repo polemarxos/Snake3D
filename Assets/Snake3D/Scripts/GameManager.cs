@@ -137,11 +137,25 @@ namespace Snake3D
             camYaw = h * Mathf.Rad2Deg;
         }
 
+        /// <summary>Builds a map and applies its sky, fog and light.</summary>
+        void LoadMap(int seed, int index)
+        {
+            world.NewLayout(seed, index);
+            var b = world.biome;
+            cam.backgroundColor = b.sky;
+            RenderSettings.fogColor = b.sky;
+            RenderSettings.ambientSkyColor = b.ambSky;
+            RenderSettings.ambientEquatorColor = b.ambEq;
+            RenderSettings.ambientGroundColor = b.ambGround;
+            sun.color = b.sun;
+            sun.intensity = b.sunI;
+        }
+
         void StartAttract()
         {
             state = State.Title;
             mode = Mode.Classic;
-            world.NewLayout(Random.Range(0, 1 << 20));
+            LoadMap(Random.Range(0, 1 << 20), Maps.Random());
             SpawnSnake(16, true);
             for (int i = 0; i < 4; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
             world.SpawnButterfly(clock);
@@ -152,7 +166,7 @@ namespace Snake3D
         void StartGame(Mode m)
         {
             mode = m;
-            world.NewLayout(Random.Range(0, 1 << 20));
+            LoadMap(Random.Range(0, 1 << 20), Maps.Random());
             SpawnSnake(8, false);
             snake.speed = 5.2f;
             for (int i = 0; i < 3; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
@@ -890,6 +904,7 @@ namespace Snake3D
         void DrawReady()
         {
             int n = Mathf.CeilToInt(readyT / 0.6f);
+            if (world.map != null) Label(R(0, VH * 0.26f, VW, 60), world.map.name, new GUIStyle(sMid) { fontSize = F(46) }, Skins.H("FFF59D"));
             if (n <= 0) return;
             float frac = (readyT / 0.6f) - (n - 1);
             var st = new GUIStyle(sHuge) { fontSize = F(140 + 80 * frac) };

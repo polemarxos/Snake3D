@@ -12,7 +12,7 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 - **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
 - **Combo**: eat within 3 seconds of the last snack for up to x5 points.
 - **Dash**: a quick burst of speed with a cooldown.
-- A new obstacle layout (trees, rocks, fallen logs) every game.
+- **24 maps** picked at random every game: 11 landscapes (meadow, autumn, snow, desert, volcano, swamp, candy, night, beach, mushroom, blossom) × layouts (scatter, ring, cross, islands, spiral, pillars, walls, rows), each with a fresh seed.
 - **7 skins** to unlock by best score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
 - Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
 
@@ -44,7 +44,8 @@ Assets/Snake3D/Scripts/
   GameManager.Online.cs  online rooms, host-run food/bots/clock, net snakes, online screens
   Mqtt.cs         tiny MQTT 3.1.1 client (TCP 1884 on the Games Hub server)
   Snake.cs        movement, path-following body, collisions, death animation
-  World.cs        meadow scenery, obstacle layouts, food, butterflies, particles
+  World.cs        scenery per landscape, obstacle layouts, food, butterflies, particles
+  Maps.cs         the 24 maps, 11 landscapes and their props
   MeshKit.cs      low-poly mesh builder (icospheres, cones, trees, rocks, apples...)
   Sfx.cs          synthesised sound effects, ambience and generative music
   Core.cs         boot, save data, skins

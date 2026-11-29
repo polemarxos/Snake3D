@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-11-29",
+    "changes": [
+      "24 maps, picked at random every game (online too): Sunny Meadow, Autumn Woods, Frozen Fjord, Ice Maze, Dune Sea, Canyon Cross, Lava Fields, Ember Spiral, Misty Bog, Candy Garden, Moonlit Glade, Palm Beach, Toadstool Grove, Blossom Valley and more.",
+      "11 landscapes, each with its own sky and light, trees and rocks: cactuses, palms, snowy pines, giant mushrooms, lollipops, pumpkins, ice crystals, lava rocks.",
+      "New layouts: stone circles, crosses, islands, spirals, pillars, maze walls and orchard rows."
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-11-29",
     "changes": [

@@ -8,7 +8,7 @@ namespace Snake3D
 {
     [Serializable] public class NetMember { public string p, n; public int sk, s, ht, gl, tr; public bool b; public float x, z, h; }
     [Serializable] public class NetFood { public int i, t; public float x, z; public string c; }
-    [Serializable] public class NetMsg { public string k, f, p, by, n; public int i, sk, seed, v, ht, gl, tr; public float d; public NetMember[] m; public NetFood[] fa; public int[] fd; }
+    [Serializable] public class NetMsg { public string k, f, p, by, n; public int i, sk, seed, v, ht, gl, tr, map; public float d; public NetMember[] m; public NetFood[] fa; public int[] fd; }
     [Serializable] public class LobbyInfo { public string room, name, host, st; public int n, max, v; }
 
     /// <summary>
@@ -338,13 +338,14 @@ namespace Snake3D
         {
             if (!isHost || members.Count < 2) { Note("Add a bot or wait for a player"); return; }
             int seed = UnityEngine.Random.Range(1, 1 << 20);
-            world.NewLayout(seed);
+            int mapIdx = Maps.Random();
+            LoadMap(seed, mapIdx);
             var arr = RosterArray();
             for (int i = 0; i < arr.Length; i++)
             {
                 float ang = i * Mathf.PI * 2f / arr.Length + 0.4f;
-                arr[i].x = Mathf.Sin(ang) * 13f; arr[i].z = Mathf.Cos(ang) * 13f;
-                arr[i].h = ang + Mathf.PI * 0.5f; // drive around the centre
+                Vector2 sp = SafeSpawn(ang, out float hd);
+                arr[i].x = sp.x; arr[i].z = sp.y; arr[i].h = hd;
                 arr[i].s = 0;
             }
             var foods = new List<NetFood>();
@@ -354,9 +355,30 @@ namespace Snake3D
                 var f = world.SpawnFoodAt(FoodKind.Apple, world.NewFoodId(), p, clock, Color.white);
                 foods.Add(new NetFood { i = f.id, t = 0, x = p.x, z = p.y });
             }
-            var msg = new NetMsg { k = "start", seed = seed, d = MatchTime, m = arr, fa = foods.ToArray() };
+            var msg = new NetMsg { k = "start", seed = seed, map = mapIdx, d = MatchTime, m = arr, fa = foods.ToArray() };
             Send(msg);
             BeginMatch(msg, true);
+        }
+
+        /// <summary>A start point near the given angle with a clear run ahead (drives around the centre).</summary>
+        Vector2 SafeSpawn(float ang, out float heading)
+        {
+            for (int t = 0; t < 40; t++)
+            {
+                float a = ang + (t / 2) * 0.16f * (t % 2 == 0 ? 1 : -1);
+                float rr = t < 20 ? 12f : 9.5f;
+                Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * rr;
+                float h = a + Mathf.PI * 0.5f;
+                bool ok = world.HitObstacle(p, 2f) < 0;
+                for (float d = 1f; ok && d <= 6f; d += 1f)
+                {
+                    Vector2 q = p + new Vector2(Mathf.Sin(h), Mathf.Cos(h)) * d;
+                    if (world.HitObstacle(q, 1.2f) >= 0 || q.magnitude > World.R - 3f) ok = false;
+                }
+                if (ok) { heading = h; return p; }
+            }
+            heading = ang + Mathf.PI * 0.5f;
+            return new Vector2(Mathf.Sin(ang), Mathf.Cos(ang)) * 5f;
         }
 
         void BeginMatch(NetMsg m, bool hostSide = false)
@@ -367,7 +389,7 @@ namespace Snake3D
             Run.Reset(true);
             if (!hostSide)
             {
-                world.NewLayout(m.seed);
+                LoadMap(m.seed, m.map);
                 ApplyFood(m);
             }
             mode = Mode.Online;

@@ -191,10 +191,11 @@ namespace Snake3D
                 Ico(mb, m * Matrix4x4.TRS(new Vector3(size * 0.8f, size * 0.15f, size * 0.3f), Quaternion.identity, Vector3.one * size * 0.4f), 0, col, 0.2f, 0.15f, seed + 3);
         }
 
-        public static void Bush(MB mb, Matrix4x4 m, int seed)
+        public static void Bush(MB mb, Matrix4x4 m, int seed, Color? tint = null)
         {
             var r = new System.Random(seed);
-            Color g = Color.Lerp(Skins.H("3F8E3A"), Skins.H("5DAA3E"), (float)r.NextDouble());
+            Color g = tint.HasValue ? Color.Lerp(tint.Value * 0.85f, tint.Value * 1.12f, (float)r.NextDouble()) : Color.Lerp(Skins.H("3F8E3A"), Skins.H("5DAA3E"), (float)r.NextDouble());
+            g.a = 1f;
             Ico(mb, m * Matrix4x4.TRS(new Vector3(0, 0.45f, 0), Quaternion.identity, new Vector3(1.1f, 0.85f, 1f)), 1, g, 0.25f, 0.2f, seed);
             if (r.NextDouble() < 0.35)
             {

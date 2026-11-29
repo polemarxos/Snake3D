@@ -46,7 +46,7 @@ namespace Snake3D
         float trailT;
         Renderer headR;
         Mesh segMesh;
-        static Mesh sharedSeg;
+        static Mesh sharedSeg, sharedHead, sharedEyes, sharedTongue;
         Skin skin;
         float tongueT, nextTongue = 1f, time;
 
@@ -60,7 +60,8 @@ namespace Snake3D
             var hmb = new MB();
             Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, 0, 0.05f), Quaternion.identity, new Vector3(0.52f, 0.4f, 0.66f)), 1, Color.white, 0.03f, 0.1f, 4);
             Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, -0.06f, 0.42f), Quaternion.identity, new Vector3(0.36f, 0.24f, 0.36f)), 1, Color.white, 0.02f, 0.1f, 5);
-            var hgo = world.MakeObj("Head", hmb.Build("head"), transform);
+            if (sharedHead == null) sharedHead = hmb.Build("head");
+            var hgo = world.MakeObj("Head", sharedHead, transform);
             head = hgo.transform;
             headR = hgo.GetComponent<Renderer>();
 
@@ -72,13 +73,15 @@ namespace Snake3D
                 Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.33f * sgn, 0.29f, 0.45f), Quaternion.identity, Vector3.one * 0.03f), 0, Color.white, 0f, 0f, 8);
                 Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.08f * sgn, 0.0f, 0.77f), Quaternion.identity, Vector3.one * 0.025f), 0, Skins.H("202020"), 0f, 0f, 9);
             }
-            world.MakeObj("Eyes", emb.Build("eyes"), head, false);
+            if (sharedEyes == null) sharedEyes = emb.Build("eyes");
+            world.MakeObj("Eyes", sharedEyes, head, false);
 
             var tmb = new MB();
             Kit.Box(tmb, Matrix4x4.TRS(new Vector3(0, 0, 0.2f), Quaternion.identity, Vector3.one), new Vector3(0.05f, 0.015f, 0.4f), Skins.H("E53950"));
             Kit.Box(tmb, Matrix4x4.TRS(new Vector3(0.04f, 0, 0.44f), Quaternion.Euler(0, 30, 0), Vector3.one), new Vector3(0.03f, 0.015f, 0.12f), Skins.H("E53950"));
             Kit.Box(tmb, Matrix4x4.TRS(new Vector3(-0.04f, 0, 0.44f), Quaternion.Euler(0, -30, 0), Vector3.one), new Vector3(0.03f, 0.015f, 0.12f), Skins.H("E53950"));
-            tongue = world.MakeObj("Tongue", tmb.Build("tongue"), head, false).transform;
+            if (sharedTongue == null) sharedTongue = tmb.Build("tongue");
+            tongue = world.MakeObj("Tongue", sharedTongue, head, false).transform;
             tongue.localPosition = new Vector3(0, -0.08f, 0.5f);
             tongue.localScale = new Vector3(1, 1, 0.01f);
 

@@ -82,7 +82,6 @@ namespace Snake3D
                 bits.Add(new Bit { t = go.transform });
             }
 
-            BuildScenery();
         }
 
         public GameObject MakeObj(string name, Mesh mesh, Transform parent, bool shadows = true)
@@ -118,15 +117,44 @@ namespace Snake3D
         }
 
         // ---------------- static scenery ----------------
-        void BuildScenery()
+        public Biome biome;
+        public MapDef map;
+        int builtBiome = -1;
+        Transform sceneryRoot;
+
+        /// <summary>Rebuilds terrain and scenery for a landscape (only when it changes).</summary>
+        void SetBiome(int index)
         {
+            if (index == builtBiome) return;
+            builtBiome = index;
+            biome = Maps.Biomes[index];
+            DestroyWithMeshes(sceneryRoot);
+            DestroyWithMeshes(cloudRoot);
+            clouds.Clear();
+            BuildScenery(biome);
+        }
+
+        /// <summary>Scenery meshes are unique per map, so free them with their objects.</summary>
+        static void DestroyWithMeshes(Transform root)
+        {
+            if (root == null) return;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            Destroy(root.gameObject);
+        }
+
+        Mesh obstacleMesh;
+
+        void BuildScenery(Biome bi)
+        {
+            var B = bi;
             var root = new GameObject("Scenery").transform;
             root.SetParent(transform, false);
+            sceneryRoot = root;
 
             // Terrain
             var g = new MB();
             float ext = 130f, step = 2.6f;
-            Color g1 = Skins.H("78C04A"), g2 = Skins.H("9AD15A"), g3 = Skins.H("5FA63E");
+            Color g1 = B.g1, g2 = B.g2, g3 = B.g3;
             for (float x = -ext; x < ext; x += step)
                 for (float z = -ext; z < ext; z += step)
                 {
@@ -149,7 +177,7 @@ namespace Snake3D
             {
                 float a0 = i * Mathf.PI * 2 / segs, a1 = (i + 1) * Mathf.PI * 2 / segs;
                 Vector3 i0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)), i1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
-                Color dc = Skins.H("C8A26B") * (0.9f + Rand() * 0.1f); dc.a = 1;
+                Color dc = B.path * (0.9f + Rand() * 0.1f); dc.a = 1;
                 Vector3 y = Vector3.up * 0.03f;
                 ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, dc, Vector3.up);
                 ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, i0 * (R + 0.4f) + y, dc, Vector3.up);
@@ -163,28 +191,29 @@ namespace Snake3D
             {
                 float a = i * Mathf.PI * 2 / bushes + Rand(-0.01f, 0.01f);
                 Vector3 p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (R + 1.1f + Rand(-0.2f, 0.4f));
-                Kit.Bush(hedge, Kit.TRS(p, Rand(0, 360), Rand(0.9f, 1.3f)), 100 + i);
+                Kit.Bush(hedge, Kit.TRS(p, Rand(0, 360), Rand(0.9f, 1.3f)), 100 + i, B.hedge);
             }
             MakeObj("Hedge", hedge.Build("hedge"), root);
 
             // Grass and flowers
             var gr = new MB();
-            for (int i = 0; i < 2600; i++)
+            for (int i = 0; i < B.grassCount; i++)
             {
                 float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * 75f;
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
                 if (rr < 2.5f || InPond(p, 0.5f)) continue;
                 p.y = Hills(p.x, p.z);
-                Kit.Grass(gr, p, 1000 + i, Skins.H("5EA83C"));
+                Kit.Grass(gr, p, 1000 + i, B.grass);
             }
-            for (int i = 0; i < 450; i++)
+            for (int i = 0; i < (B.flowers ? 450 : 0); i++)
             {
                 float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * 55f;
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
                 p.y = Hills(p.x, p.z);
                 Kit.Flower(gr, p, 5000 + i);
             }
-            MakeObj("Grass", gr.Build("grass"), root, false);
+            var grassGo = MakeObj("Grass", gr.Build("grass"), root, false);
+            if (B.grassGlow > 0f) Tint(grassGo.GetComponent<Renderer>(), Color.white, B.grassGlow);
 
             // Forest outside the hedge
             var forest = new MB();
@@ -195,15 +224,14 @@ namespace Snake3D
                 if (InPond(p, 3f)) continue;
                 p.y = Hills(p.x, p.z) - 0.1f;
                 float s = Rand(1f, 1.8f) * (1f + (rr - R) / 90f);
-                if (Rand() < 0.55f) Kit.PineTree(forest, Kit.TRS(p, Rand(0, 360), s), 200 + i);
-                else Kit.RoundTree(forest, Kit.TRS(p, Rand(0, 360), s), 200 + i);
+                Props.TallProp(forest, Kit.TRS(p, Rand(0, 360), s), Rand() < 0.6f ? B.tall : B.tall2, 200 + i);
             }
             for (int i = 0; i < 40; i++)
             {
                 float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 3f, 80f);
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
                 p.y = Hills(p.x, p.z);
-                Kit.Rock(forest, Kit.TRS(p, 0, 1), 700 + i, Rand(0.6f, 2.2f));
+                Props.RockProp(forest, Kit.TRS(p, Rand(0, 360), 1), B.rock, 700 + i, Rand(0.6f, 2.2f));
             }
             MakeObj("Forest", forest.Build("forest"), root);
 
@@ -215,16 +243,17 @@ namespace Snake3D
                 float a0 = i * Mathf.PI * 2 / 14, a1 = (i + 1) * Mathf.PI * 2 / 14;
                 float r0 = 7f + Mathf.Sin(i * 1.7f) * 0.8f, r1 = 7f + Mathf.Sin((i + 1) * 1.7f) * 0.8f;
                 Vector3 c0 = pc + new Vector3(Mathf.Cos(a0) * r0, 0, Mathf.Sin(a0) * r0 * 0.7f), c1 = pc + new Vector3(Mathf.Cos(a1) * r1, 0, Mathf.Sin(a1) * r1 * 0.7f);
-                Color wc = Color.Lerp(Skins.H("3FA7D6"), Skins.H("5BC0EB"), Rand());
+                Color wc = Color.Lerp(B.pond * 0.92f, B.pond * 1.08f, Rand()); wc.a = 1;
                 pond.Tri(Matrix4x4.identity, pc, c0, c1, wc, Vector3.up);
                 Kit.Rock(pond, Kit.TRS(c0 + (c0 - pc).normalized * 0.4f - Vector3.up * 0.25f, 0, 1), 900 + i, Rand(0.4f, 0.8f));
             }
-            for (int i = 0; i < 5; i++) // lily pads
+            for (int i = 0; i < (B.pondGlow > 0.5f ? 0 : 5); i++) // lily pads
             {
                 Vector3 lp = pc + new Vector3(Rand(-4, 4), 0.02f, Rand(-2.5f, 2.5f));
                 Kit.Cone(pond, Kit.TRS(lp, Rand(0, 360), 1), 7, 0.45f, 0.45f, 0.02f, Skins.H("4CAF50"));
             }
             var pondGo = MakeObj("Pond", pond.Build("pond"), root, false);
+            if (B.pondGlow > 0f) Tint(pondGo.GetComponent<Renderer>(), Color.white, B.pondGlow);
             pondGo.transform.position = new Vector3(0, 0.06f, 0);
 
             // Mountains on the horizon
@@ -234,9 +263,18 @@ namespace Snake3D
                 float a = i * Mathf.PI * 2 / 26 + Rand(-0.08f, 0.08f), rr = Rand(150f, 175f);
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, -2f, Mathf.Sin(a) * rr);
                 float h = Rand(28f, 55f), rad = Rand(22f, 34f);
-                Color mc = Color.Lerp(Skins.H("6E8FA3"), Skins.H("8AA6A0"), Rand());
-                Kit.Cone(mtn, Kit.TRS(p, Rand(0, 360), 1), 7, rad, 0f, h, mc, 0.12f, 50 + i, false);
-                if (h > 38f) Kit.Cone(mtn, Kit.TRS(p + Vector3.up * h * 0.72f, Rand(0, 360), 1), 7, rad * 0.29f, 0f, h * 0.29f, Color.white, 0.05f, 80 + i, true);
+                Color mc = Color.Lerp(B.mountain * 0.9f, B.mountain * 1.1f, Rand()); mc.a = 1;
+                if (B.flatMountains)
+                {
+                    h *= 0.55f;
+                    Kit.Cone(mtn, Kit.TRS(p, Rand(0, 360), 1), 7, rad, rad * 0.55f, h, mc, 0.12f, 50 + i, true);
+                    Kit.Cone(mtn, Kit.TRS(p + Vector3.up * h, Rand(0, 360), 1), 7, rad * 0.56f, rad * 0.5f, 0.6f, B.cap, 0.08f, 80 + i, true);
+                }
+                else
+                {
+                    Kit.Cone(mtn, Kit.TRS(p, Rand(0, 360), 1), 7, rad, 0f, h, mc, 0.12f, 50 + i, false);
+                    if (B.caps && h > 38f) Kit.Cone(mtn, Kit.TRS(p + Vector3.up * h * 0.72f, Rand(0, 360), 1), 7, rad * 0.29f, 0f, h * 0.29f, B.cap, 0.05f, 80 + i, true);
+                }
             }
             MakeObj("Mountains", mtn.Build("mountains"), root, false);
 
@@ -248,6 +286,7 @@ namespace Snake3D
                 var cmb = new MB();
                 Kit.Cloud(cmb, Matrix4x4.identity, 300 + i);
                 var c = MakeObj("Cloud", cmb.Build("cloud"), cloudRoot, false);
+                Tint(c.GetComponent<Renderer>(), B.cloud);
                 float a = Rand(0, Mathf.PI * 2), rr = Rand(20f, 120f);
                 c.transform.position = new Vector3(Mathf.Cos(a) * rr, Rand(26f, 38f), Mathf.Sin(a) * rr);
                 c.transform.rotation = Quaternion.Euler(0, Rand(0, 360), 0);
@@ -260,54 +299,197 @@ namespace Snake3D
         static bool InPond(Vector3 p, float margin) => Vector2.Distance(new Vector2(p.x, p.z), new Vector2(PondCenter.x, PondCenter.z)) < 8f + margin;
 
         // ---------------- per-game layout ----------------
-        public void NewLayout(int seed)
+        MB obMB;
+
+        /// <summary>Builds a map: its landscape (if different) and an obstacle layout from the seed.
+        /// The same seed and map give the same obstacles on every phone.</summary>
+        public void NewLayout(int seed, int mapIndex)
         {
+            map = Maps.All[Mathf.Clamp(mapIndex, 0, Maps.All.Length - 1)];
+            SetBiome(map.biome);
             rng = new System.Random(seed);
             if (layoutRoot != null) Destroy(layoutRoot.gameObject);
+            if (obstacleMesh != null) Destroy(obstacleMesh);
             layoutRoot = new GameObject("Layout").transform;
             layoutRoot.SetParent(transform, false);
             obstacles.Clear();
             ClearFood();
             ClearButterflies();
+            obMB = new MB();
+            float d = map.density;
 
-            var mb = new MB();
-            int trees = 9 + rng.Next(5), rocks = 7 + rng.Next(4), logs = 2 + rng.Next(2);
-            int attempts = 0;
-            for (int i = 0; i < trees + rocks + logs && attempts < 600; attempts++)
+            switch (map.pattern)
             {
-                float a = Rand(0, Mathf.PI * 2), rr = Rand(7f, R - 4f);
+                case Pattern.Scatter:
+                    ScatterProps(Mathf.RoundToInt((9 + rng.Next(5)) * d), Mathf.RoundToInt((7 + rng.Next(4)) * d), 2 + rng.Next(2));
+                    break;
+                case Pattern.Ring:
+                {
+                    int n = 22; float rr = 15f, off = Rand(0, 6.28f);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (i % (n / 4) == 0 || i % (n / 4) == 1) continue; // 4 gates
+                        float a = off + i * Mathf.PI * 2 / n;
+                        Vector2 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
+                        if (i % 3 == 0) PlaceTall(p); else PlaceRock(p, Rand(0.8f, 1.2f));
+                    }
+                    ScatterProps(3, 4, 1, 19f);
+                    break;
+                }
+                case Pattern.Cross:
+                {
+                    float off = Rand(0, 90);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Vector2 dir = Rot(Vector2.right, (off + k * 90) * Mathf.Deg2Rad);
+                        for (float t = 8f; t < R - 4f; t += 1.1f)
+                            if (t < 13f || t > 16.5f) PlaceWall(dir * t); // gap halfway along each arm
+                    }
+                    ScatterProps(5, 3, 0);
+                    break;
+                }
+                case Pattern.Islands:
+                {
+                    int n = 4 + rng.Next(2); float off = Rand(0, 6.28f);
+                    for (int k = 0; k < n; k++)
+                    {
+                        float a = off + k * Mathf.PI * 2 / n + Rand(-0.25f, 0.25f);
+                        Vector2 c = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Rand(14f, 19f);
+                        int m = 4 + rng.Next(3);
+                        for (int q = 0; q < m; q++)
+                        {
+                            Vector2 p = c + Rand01Circle() * 2.6f;
+                            if (q % 3 == 2) PlaceRock(p, Rand(0.7f, 1.1f)); else PlaceTall(p);
+                        }
+                    }
+                    ScatterProps(2, 3, 1);
+                    break;
+                }
+                case Pattern.Spiral:
+                {
+                    float off = Rand(0, 6.28f), dir = rng.Next(2) == 0 ? 1 : -1;
+                    for (float t = 0; t < 1f; t += 0.035f)
+                    {
+                        float rr = Mathf.Lerp(9f, R - 4f, t), a = off + dir * t * Mathf.PI * 3.2f;
+                        Vector2 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
+                        if (rng.Next(4) == 0) PlaceTall(p); else PlaceWall(p);
+                    }
+                    ScatterProps(2, 2, 0);
+                    break;
+                }
+                case Pattern.Pillars:
+                {
+                    float step = 7.2f, off = Rand(0, 3f);
+                    for (float x = -R; x <= R; x += step)
+                        for (float z = -R; z <= R; z += step)
+                        {
+                            Vector2 p = new Vector2(x + off, z + off) + Rand01Circle() * 0.8f;
+                            if (rng.Next(2) == 0) PlaceTall(p); else PlaceRock(p, Rand(0.8f, 1.3f));
+                        }
+                    break;
+                }
+                case Pattern.Walls:
+                {
+                    int walls = 7, tries = 0;
+                    while (walls > 0 && tries++ < 60)
+                    {
+                        float a = Rand(0, 6.28f), rr = Rand(9f, R - 6f), yaw = Rand(0, 6.28f), len = Rand(5f, 9f);
+                        Vector2 c = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr, dir = Rot(Vector2.right, yaw);
+                        bool ok = true;
+                        for (float t = -len / 2; t <= len / 2; t += 1.1f) if (HitObstacle(c + dir * t, 2.2f) >= 0 || (c + dir * t).magnitude < 7f) ok = false;
+                        if (!ok) continue;
+                        for (float t = -len / 2; t <= len / 2; t += 1.1f) PlaceWall(c + dir * t);
+                        walls--;
+                    }
+                    ScatterProps(3, 2, 0);
+                    break;
+                }
+                case Pattern.Rows:
+                {
+                    float yaw = Rand(0, 3.14f);
+                    foreach (float row in new[] { -19f, -11f, 11f, 19f })
+                    {
+                        int k = 0;
+                        for (float t = -R; t <= R; t += 1.15f, k++)
+                        {
+                            if ((k + (int)row + 30) % 9 >= 6) continue; // gaps to slip through
+                            Vector2 p = Rot(new Vector2(t, row), yaw);
+                            if (k % 4 == 0) PlaceTall(p); else PlaceWall(p);
+                        }
+                    }
+                    ScatterProps(2, 3, 0);
+                    break;
+                }
+            }
+            obstacleMesh = obMB.Build("obstacles");
+            MakeObj("Obstacles", obstacleMesh, layoutRoot);
+            obMB = null;
+        }
+
+        static Vector2 Rot(Vector2 v, float a) => new Vector2(v.x * Mathf.Cos(a) - v.y * Mathf.Sin(a), v.x * Mathf.Sin(a) + v.y * Mathf.Cos(a));
+        Vector2 Rand01Circle() { float a = Rand(0, 6.28f), r = Mathf.Sqrt(Rand()); return new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r; }
+
+        /// <summary>Obstacles stay out of the centre (start area) and the hedge, and don't overlap.</summary>
+        bool CanPlace(Vector2 p, float r, float gap = 0.25f)
+        {
+            if (p.magnitude < 7f || p.magnitude > R - 2.5f - r) return false;
+            foreach (var o in obstacles) if ((o.p - p).magnitude < o.r + r + gap) return false;
+            return true;
+        }
+
+        void PlaceTall(Vector2 p)
+        {
+            if (!CanPlace(p, 0.55f, 0.6f)) return;
+            Props.TallProp(obMB, Kit.TRS(new Vector3(p.x, 0, p.y), Rand(0, 360), 1.15f), rng.Next(3) == 0 ? biome.tall2 : biome.tall, rng.Next(100000));
+            obstacles.Add(new Obstacle(p, 0.55f));
+        }
+
+        void PlaceRock(Vector2 p, float s)
+        {
+            if (!CanPlace(p, s * 0.9f, 0.4f)) return;
+            Props.RockProp(obMB, Kit.TRS(new Vector3(p.x, 0, p.y), Rand(0, 360), 1), biome.rock, rng.Next(100000), s);
+            obstacles.Add(new Obstacle(p, s * 0.9f));
+            if (biome.rock == Rocky.Grey && s > 1f) obstacles.Add(new Obstacle(p + new Vector2(s * 0.8f, -s * 0.3f), s * 0.4f));
+        }
+
+        void PlaceWall(Vector2 p)
+        {
+            if (!CanPlace(p, 0.5f, -0.4f)) return;
+            Props.WallPiece(obMB, Kit.TRS(new Vector3(p.x, 0, p.y), Rand(0, 360), 1), biome, rng.Next(100000));
+            obstacles.Add(new Obstacle(p, 0.5f));
+        }
+
+        void PlaceLog(Vector2 p)
+        {
+            float yaw = Rand(0, 180), len = Rand(3f, 4.5f);
+            Vector3 axis = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+            Vector2 ax = new Vector2(axis.x, axis.z);
+            if (!CanPlace(p + ax * len * 0.5f, 0.4f, 1f) || !CanPlace(p - ax * len * 0.5f, 0.4f, 1f) || !CanPlace(p, 0.4f, 1f)) return;
+            Vector3 w = new Vector3(p.x, 0, p.y);
+            int seedObj = rng.Next(100000);
+            Kit.Cone(obMB, Matrix4x4.TRS(w + Vector3.up * 0.35f - axis * len * 0.5f, Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.38f, 0.34f, len, biome.log, 0.12f, seedObj);
+            Kit.Cone(obMB, Matrix4x4.TRS(w + Vector3.up * 0.35f + axis * (len * 0.5f - 0.02f), Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.3f, 0.3f, 0.05f, Color.Lerp(biome.log, Color.white, 0.45f), 0.05f, seedObj);
+            for (float s = -len * 0.5f; s <= len * 0.5f + 0.01f; s += 0.6f)
+                obstacles.Add(new Obstacle(p + ax * s, 0.4f));
+        }
+
+        /// <summary>Random trees, rocks and logs with breathing room between them.</summary>
+        void ScatterProps(int trees, int rocks, int logs, float minR = 7f)
+        {
+            int total = trees + rocks + logs, placed = 0, attempts = 0;
+            while (placed < total && attempts++ < 500)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(minR, R - 4f);
                 Vector2 p = new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr);
                 bool ok = true;
-                foreach (var o in obstacles) if (Vector2.Distance(o.p, p) < o.r + 5f) { ok = false; break; }
+                foreach (var o in obstacles) if (Vector2.Distance(o.p, p) < o.r + 4.5f) { ok = false; break; }
                 if (!ok) continue;
-                Vector3 w = new Vector3(p.x, 0, p.y);
-                int seedObj = rng.Next(100000);
-                if (i < trees)
-                {
-                    if (Rand() < 0.5f) Kit.PineTree(mb, Kit.TRS(w, Rand(0, 360), 1.15f), seedObj);
-                    else Kit.RoundTree(mb, Kit.TRS(w, Rand(0, 360), 1.15f), seedObj);
-                    obstacles.Add(new Obstacle(p, 0.55f));
-                }
-                else if (i < trees + rocks)
-                {
-                    float s = Rand(0.8f, 1.6f);
-                    Kit.Rock(mb, Kit.TRS(w, 0, 1), seedObj, s);
-                    obstacles.Add(new Obstacle(p, s * 0.9f));
-                    if (s > 1f) obstacles.Add(new Obstacle(p + RotXZ(new Vector2(s * 0.8f, -s * 0.3f), 0), s * 0.4f));
-                }
-                else
-                {
-                    // fallen log: a row of collision circles
-                    float yaw = Rand(0, 180), len = Rand(3f, 4.5f);
-                    Vector3 axis = Quaternion.Euler(0, yaw, 0) * Vector3.right;
-                    Kit.Cone(mb, Matrix4x4.TRS(w + Vector3.up * 0.35f - axis * len * 0.5f, Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.38f, 0.34f, len, Skins.H("8B5E3C"), 0.12f, seedObj);
-                    Kit.Cone(mb, Matrix4x4.TRS(w + Vector3.up * 0.35f + axis * (len * 0.5f - 0.02f), Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.3f, 0.3f, 0.05f, Skins.H("D9B48A"), 0.05f, seedObj);
-                    for (float s = -len * 0.5f; s <= len * 0.5f + 0.01f; s += 0.6f)
-                        obstacles.Add(new Obstacle(p + new Vector2(axis.x, axis.z) * s, 0.4f));
-                }
-                i++;
+                int before = obstacles.Count;
+                if (placed < trees) PlaceTall(p);
+                else if (placed < trees + rocks) PlaceRock(p, Rand(0.8f, 1.6f));
+                else PlaceLog(p);
+                if (obstacles.Count > before) placed++;
             }
-            MakeObj("Obstacles", mb.Build("obstacles"), layoutRoot);
         }
 
         static Vector2 RotXZ(Vector2 v, float a) => new Vector2(v.x * Mathf.Cos(a) - v.y * Mathf.Sin(a), v.x * Mathf.Sin(a) + v.y * Mathf.Cos(a));
