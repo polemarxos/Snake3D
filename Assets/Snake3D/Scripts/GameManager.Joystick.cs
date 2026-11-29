@@ -4,12 +4,13 @@ namespace Snake3D
 {
     /// <summary>
     /// Floating joystick: put a finger down anywhere and drag; the snake turns to face that way
-    /// (screen direction). The camera keeps a fixed angle in this mode so "right" always means screen-right.
+    /// (relative to the camera view when the finger went down; the camera still turns with the snake).
     /// </summary>
     public partial class GameManager
     {
         Vector2 jsOrigin, jsVec;
         bool jsActive;
+        float jsRefYaw; // camera direction when the finger went down: the joystick stays tied to that view while held
 
         float JsRadius => Screen.height * 0.075f;
 
@@ -22,6 +23,7 @@ namespace Snake3D
                 ignoreTouch = OnUiButton(p);
                 jsOrigin = p;
                 jsVec = Vector2.zero;
+                jsRefYaw = camYaw;
             }
             if (down && touching && !ignoreTouch)
             {
@@ -36,7 +38,7 @@ namespace Snake3D
             float steer = 0f;
             if (jsActive && jsVec.magnitude > 0.22f)
             {
-                float desired = Mathf.Atan2(jsVec.x, jsVec.y) + camYaw * Mathf.Deg2Rad;
+                float desired = Mathf.Atan2(jsVec.x, jsVec.y) + jsRefYaw * Mathf.Deg2Rad;
                 float diff = Mathf.DeltaAngle(snake.heading * Mathf.Rad2Deg, desired * Mathf.Rad2Deg) * Mathf.Deg2Rad;
                 steer = Mathf.Clamp(diff * 3.5f, -1f, 1f);
             }

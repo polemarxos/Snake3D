@@ -663,7 +663,7 @@ namespace Snake3D
             else if (Save.TopDown)
             {
                 // high above, turning with the snake so its heading always points up the screen
-                camYaw = Mathf.LerpAngle(camYaw, Save.Joystick ? 0f : cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
+                camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
                 Quaternion q = Quaternion.Euler(0, camYaw, 0);
                 float hgt = 17f + Mathf.Min(cs.Length * 0.04f, 5f);
                 target = head + q * new Vector3(0, hgt, -4.5f);
@@ -673,15 +673,6 @@ namespace Snake3D
             else
             {
                 float grow = Mathf.Min(cs.Length * 0.035f, 3.5f);
-                if (Save.Joystick)
-                {
-                    // fixed angle from the south, a bit higher, so screen directions match the joystick
-                    camYaw = Mathf.LerpAngle(camYaw, 0f, MathX.Damp(4f, dt));
-                    Quaternion qj = Quaternion.Euler(0, camYaw, 0);
-                    target = head + qj * new Vector3(0, 8.5f + grow, -6.5f - grow * 0.8f);
-                    look = head + qj * Vector3.forward * 1.5f;
-                }
-                else
                 {
                     camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
                     Quaternion q = Quaternion.Euler(0, camYaw, 0);

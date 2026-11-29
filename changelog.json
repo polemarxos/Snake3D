@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.6.1",
+    "date": "2026-11-29",
+    "changes": [
+      "The camera turns with your snake again in joystick mode. The joystick follows the view from when you put your finger down, so holding a direction turns you once and then goes straight."
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-11-29",
     "changes": [
