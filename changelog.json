@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Devour is now huge: the world is 50 times bigger (about 850 m across), going from a garden in the middle to the suburbs and then the city at the edge.",
+      "Everything is at real scale. You start just bigger than a mouse, so you begin by eating ants, beetles, crickets, worms, mice and frogs, then birds, rats and rabbits, then cats, dogs and people, and finally houses, buses, apartment blocks, towers and 60 m skyscrapers.",
+      "Devour rounds now last 10 minutes, solo and online. Sizes are shown in cm and m.",
+      "New things to eat: crickets, worms, mice, birds, rats, rabbits and apartment blocks. Cars drive round two ring roads and buses run in the city.",
+      "Thousands of objects are drawn together on the graphics chip, so the big world stays smooth.",
+      "The award Big Appetite now needs size 10 m."
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-11-29",
     "changes": [

@@ -42,6 +42,8 @@ namespace Snake3D
     public class World : MonoBehaviour
     {
         public static float R = 30f; // playable radius (Devour's town is bigger)
+        /// <summary>Scenery scale: 1 on normal maps, bigger on the huge Devour world.</summary>
+        public static float Big => Mathf.Max(1f, R / 60f);
 
         public Material mat;
         public readonly List<Obstacle> obstacles = new List<Obstacle>();
@@ -132,7 +134,7 @@ namespace Snake3D
         static float Hills(float x, float z)
         {
             float r = Mathf.Sqrt(x * x + z * z);
-            float edge = Mathf.Clamp01((r - (R + 4f)) / 30f);
+            float edge = Mathf.Clamp01((r - (R + 4f)) / (30f * Big));
             float n = Mathf.PerlinNoise(x * 0.045f + 10f, z * 0.045f + 3f) * 6f + Mathf.PerlinNoise(x * 0.12f, z * 0.12f) * 1.5f;
             float pd = new Vector2(x - PondCenter.x, z - PondCenter.z).magnitude;
             float pondFlat = Mathf.Clamp01((pd - 9f) / 10f);
@@ -179,7 +181,7 @@ namespace Snake3D
 
             // Terrain
             var g = new MB();
-            float ext = 130f, step = 2.6f;
+            float ext = Mathf.Max(130f, R + 200f), step = R > 100f ? 10f : 2.6f;
             Color g1 = B.g1, g2 = B.g2, g3 = B.g3;
             for (float x = -ext; x < ext; x += step)
                 for (float z = -ext; z < ext; z += step)
@@ -198,26 +200,26 @@ namespace Snake3D
 
             // Dirt ring just inside the hedge, so the edge reads clearly
             var ring = new MB();
-            int segs = 96;
+            int segs = R > 100f ? 240 : 96;
             for (int i = 0; i < segs; i++)
             {
                 float a0 = i * Mathf.PI * 2 / segs, a1 = (i + 1) * Mathf.PI * 2 / segs;
                 Vector3 i0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)), i1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
                 Color dc = B.path * (0.9f + Rand() * 0.1f); dc.a = 1;
                 Vector3 y = Vector3.up * 0.03f;
-                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, dc, Vector3.up);
-                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, i0 * (R + 0.4f) + y, dc, Vector3.up);
+                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f * Big) + y, i1 * (R - 0.9f * Big) + y, i1 * (R + 0.4f * Big) + y, dc, Vector3.up);
+                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f * Big) + y, i1 * (R + 0.4f * Big) + y, i0 * (R + 0.4f * Big) + y, dc, Vector3.up);
             }
             MakeObj("Path", ring.Build("path"), root, false);
 
             // Hedge of bushes around the arena + little fence posts
             var hedge = new MB();
-            int bushes = Mathf.RoundToInt(130 * R / 30f);
+            int bushes = Mathf.RoundToInt(130 * R / 30f / Big);
             for (int i = 0; i < bushes; i++)
             {
                 float a = i * Mathf.PI * 2 / bushes + Rand(-0.01f, 0.01f);
-                Vector3 p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (R + 1.1f + Rand(-0.2f, 0.4f));
-                Kit.Bush(hedge, Kit.TRS(p, Rand(0, 360), Rand(0.9f, 1.3f)), 100 + i, B.hedge);
+                Vector3 p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (R + (1.1f + Rand(-0.2f, 0.4f)) * Big);
+                Kit.Bush(hedge, Kit.TRS(p, Rand(0, 360), Rand(0.9f, 1.3f) * Big), 100 + i, B.hedge);
             }
             MakeObj("Hedge", hedge.Build("hedge"), root);
 
@@ -245,19 +247,19 @@ namespace Snake3D
             var forest = new MB();
             for (int i = 0; i < 260; i++)
             {
-                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 4f, 105f);
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 4f * Big, R + 75f * Big);
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
                 if (InPond(p, 3f)) continue;
                 p.y = Hills(p.x, p.z) - 0.1f;
-                float s = Rand(1f, 1.8f) * (1f + (rr - R) / 90f);
+                float s = Rand(1f, 1.8f) * (1f + (rr - R) / (90f * Big)) * Big;
                 Props.TallProp(forest, Kit.TRS(p, Rand(0, 360), s), Rand() < 0.6f ? B.tall : B.tall2, 200 + i);
             }
             for (int i = 0; i < 40; i++)
             {
-                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 3f, 80f);
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 3f * Big, R + 50f * Big);
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
                 p.y = Hills(p.x, p.z);
-                Props.RockProp(forest, Kit.TRS(p, Rand(0, 360), 1), B.rock, 700 + i, Rand(0.6f, 2.2f));
+                Props.RockProp(forest, Kit.TRS(p, Rand(0, 360), 1), B.rock, 700 + i, Rand(0.6f, 2.2f) * Big);
             }
             MakeObj("Forest", forest.Build("forest"), root);
 
@@ -286,9 +288,9 @@ namespace Snake3D
             var mtn = new MB();
             for (int i = 0; i < 26; i++)
             {
-                float a = i * Mathf.PI * 2 / 26 + Rand(-0.08f, 0.08f), rr = Rand(150f, 175f);
+                float a = i * Mathf.PI * 2 / 26 + Rand(-0.08f, 0.08f), rr = R > 100f ? R + Rand(150f, 190f) * Big * 0.5f : Rand(150f, 175f);
                 Vector3 p = new Vector3(Mathf.Cos(a) * rr, -2f, Mathf.Sin(a) * rr);
-                float h = Rand(28f, 55f), rad = Rand(22f, 34f);
+                float h = Rand(28f, 55f) * Big, rad = Rand(22f, 34f) * Big;
                 Color mc = Color.Lerp(B.mountain * 0.9f, B.mountain * 1.1f, Rand()); mc.a = 1;
                 if (B.flatMountains)
                 {
@@ -313,10 +315,10 @@ namespace Snake3D
                 Kit.Cloud(cmb, Matrix4x4.identity, 300 + i);
                 var c = MakeObj("Cloud", cmb.Build("cloud"), cloudRoot, false);
                 Tint(c.GetComponent<Renderer>(), B.cloud);
-                float a = Rand(0, Mathf.PI * 2), rr = Rand(20f, 120f);
-                c.transform.position = new Vector3(Mathf.Cos(a) * rr, Rand(26f, 38f), Mathf.Sin(a) * rr);
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(20f, R + 90f) ;
+                c.transform.position = new Vector3(Mathf.Cos(a) * rr, Rand(26f, 38f) * Big, Mathf.Sin(a) * rr);
                 c.transform.rotation = Quaternion.Euler(0, Rand(0, 360), 0);
-                c.transform.localScale = Vector3.one * Rand(1.2f, 2.2f);
+                c.transform.localScale = Vector3.one * Rand(1.2f, 2.2f) * Big;
                 clouds.Add(c.transform);
             }
         }
@@ -702,7 +704,8 @@ namespace Snake3D
             foreach (var c in clouds)
             {
                 c.position += new Vector3(0.6f, 0, 0.25f) * dt;
-                if (c.position.x > 130f) c.position -= new Vector3(260f, 0, 100f);
+                c.position += new Vector3(0.6f, 0, 0.25f) * dt * (Big - 1f);
+                if (c.position.x > R + 100f) c.position -= new Vector3(2f * R + 200f, 0, R * 0.8f);
             }
 
             for (int i = foods.Count - 1; i >= 0; i--)

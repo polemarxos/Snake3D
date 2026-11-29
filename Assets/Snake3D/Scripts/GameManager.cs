@@ -280,6 +280,7 @@ namespace Snake3D
                 comboPulse = Mathf.Max(0, comboPulse - dt * 2.5f);
             }
             UpdateCamera(dt);
+            DevourRender();
             if (state != State.Paused) TickWeather(dt);
             if (state == State.Skins && !iconsBuilt) BuildIcons();
             TickDayNight();
@@ -639,10 +640,23 @@ namespace Snake3D
             var cs = CamSnake();
             Vector3 head = cs.pos;
             // bigger snakes (Devour) see further: pull the camera back and push the fog out
-            float zs = Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
-            RenderSettings.fogStartDistance = 55f * zs;
-            RenderSettings.fogEndDistance = 240f * zs;
-            cam.farClipPlane = 420f * zs;
+            // Devour starts mouse-sized: the camera comes right down to the grass (and near clip shrinks with it)
+            bool dev = devActive && IsDevour;
+            float zs = dev ? Mathf.Pow(Mathf.Max(0.05f, cs.size), 0.85f) : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
+            if (dev)
+            {
+                RenderSettings.fogStartDistance = 25f + 40f * zs;
+                RenderSettings.fogEndDistance = 140f + 200f * zs;
+                cam.farClipPlane = 260f + 420f * zs;
+                cam.nearClipPlane = Mathf.Clamp(0.25f * zs, 0.02f, 0.3f);
+            }
+            else
+            {
+                RenderSettings.fogStartDistance = 55f * zs;
+                RenderSettings.fogEndDistance = 240f * zs;
+                cam.farClipPlane = 420f * zs;
+                cam.nearClipPlane = 0.3f;
+            }
             Vector3 target, look;
             bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
@@ -690,7 +704,7 @@ namespace Snake3D
             if (shakeT > 0f)
             {
                 shakeT -= dt;
-                cam.transform.position += Random.insideUnitSphere * shakeT * 0.6f;
+                cam.transform.position += Random.insideUnitSphere * shakeT * 0.6f * (dev ? Mathf.Min(1f, zs) : 1f);
             }
 
             float fov = cs.boostT > 0f && state == State.Playing ? 70f : 60f;
@@ -832,7 +846,7 @@ namespace Snake3D
             Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
             Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);
 
-            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Devour <b>" + (Save.Best(Mode.Devour) / 100f).ToString("0.0") + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
+            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Devour <b>" + SizeText(Save.Best(Mode.Devour) / 100f) + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
             Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
 
             float bw = 480, bh = 100, y = VH - 740;

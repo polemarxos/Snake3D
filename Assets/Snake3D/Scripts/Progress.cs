@@ -78,7 +78,7 @@ namespace Snake3D
             new AchDef("shield1", "Close Call", "Let a shield save you", () => Stats.Get(Stats.ShieldSaves) >= 1),
             new AchDef("slayer", "Giant Slayer", "Make a giant snake crash", () => Stats.Get(Stats.Bosses) >= 1),
             new AchDef("slayer5", "Monster Hunter", "Defeat 5 giant snakes", () => Stats.Get(Stats.Bosses) >= 5, () => Stats.Get(Stats.Bosses), 5),
-            new AchDef("dev5", "Big Appetite", "Reach size 5 in Devour", () => Run.maxDevSize >= 5f),
+            new AchDef("dev5", "Big Appetite", "Reach size 10 m in Devour", () => Run.maxDevSize >= 10f),
             new AchDef("devsky", "Skyline Snack", "Eat a skyscraper in Devour", () => Stats.Get(Stats.Skyscrapers) >= 1),
             new AchDef("devsnake", "Snake Eater", "Swallow 10 snakes in Devour", () => Stats.Get(Stats.SnakesEaten) >= 10, () => Stats.Get(Stats.SnakesEaten), 10),
             new AchDef("devwin", "Top of the Food Chain", "Be the biggest snake in a Devour round", () => Stats.Get(Stats.DevourWins) >= 1),

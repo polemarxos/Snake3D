@@ -3,70 +3,106 @@ using UnityEngine;
 
 namespace Snake3D
 {
-    public enum EdKind { Ant, Ladybug, Beetle, Flower, Mushroom, Frog, Cat, Dog, Human, Bench, Bike, Mailbox, Lamp, Tree, Car, Bus, House, Shop, Tower, Skyscraper }
+    public enum EdKind { Ant, Ladybug, Beetle, Cricket, Worm, Mouse, Frog, Mushroom, Flower, Bird, Rat, Rabbit, Cat, Dog, Human, Mailbox, Bike, Bench, Lamp, Car, Tree, House, Bus, Shop, Apartment, Tower, Skyscraper }
 
+    /// <summary>
+    /// One kind of edible thing. s = real-world-ish size in metres (mouse 0.1, person 1.7, house 10, skyscraper 60).
+    /// design = the size its mesh was modelled at (instances are scaled by s/design).
+    /// count &gt; 0: placed once over its zone. weight &gt; 0: a small critter streamed around small snakes.
+    /// move: 0 still, 1 back-and-forth, 2 drives round a ring road (len = road radius).
+    /// </summary>
     public class EdDef
     {
-        public EdKind k; public string name; public float s, rad; public int zone, count, move; public float speed, len;
-        public EdDef(EdKind k, string n, float s, float rad, int zone, int count, int move = 0, float speed = 0, float len = 0)
-        { this.k = k; name = n; this.s = s; this.rad = rad; this.zone = zone; this.count = count; this.move = move; this.speed = speed; this.len = len; }
+        public EdKind k; public string name; public float s, rad, design; public int zone, count; public float weight; public int move; public float speed, len;
+        public bool hop;
+        public EdDef(EdKind k, string n, float s, float radF, float design, int zone, int count, float weight, int move = 0, float speed = 0, float len = 0, bool hop = false)
+        { this.k = k; name = n; this.s = s; rad = s * radF; this.design = design; this.zone = zone; this.count = count; this.weight = weight; this.move = move; this.speed = speed; this.len = len; this.hop = hop; }
+        public float Scale => s / design;
     }
 
     public class Edible
     {
-        public int id; public EdDef d; public Transform t;
+        public int id, variant; public EdDef d; public Mesh mesh;
         public Vector2 basePos, p, face; public float dirA, phase, ringR; public int ringSign = 1;
+        public Matrix4x4 m;
+        public long cell;
     }
 
     /// <summary>
-    /// Devour: a big garden → town → city world. Eat anything smaller than you to grow (ants, people, cars,
-    /// houses, skyscrapers); bounce off what's still too big. A bigger snake swallows a smaller one whole.
-    /// 3 minutes, biggest snake wins. Solo has 3 computer snakes; online uses the room's snakes.
+    /// Devour: a huge garden → suburb → city world (about 850 m across). You start just bigger than a mouse.
+    /// Eat anything smaller to grow; bounce off what's still too big. A bigger snake swallows a smaller one whole.
+    /// 10 minutes, biggest snake wins. Objects are drawn with GPU instancing; tiny critters are streamed
+    /// around small snakes from a deterministic grid, so every phone sees the same ones.
     /// </summary>
     public partial class GameManager
     {
-        const float DevR = 60f, DevTime = 180f, EatRatio = 0.95f, StartSize = 1f;
+        const float DevR = 425f, DevTime = 600f, EatRatio = 0.95f, StartSize = 0.12f, GrowK = 0.3f;
+        const float ZoneGarden = 80f, ZoneCity = 220f, RoadSub = 150f, RoadCity = 320f;
+        const float GridCell = 16f, CritCell = 3f, CritEpoch = 120f;
 
         static readonly EdDef[] EdDefs =
         {
-            new EdDef(EdKind.Ant, "Ant", 0.25f, 0.15f, 0, 60, 1, 0.5f, 3f),
-            new EdDef(EdKind.Ladybug, "Ladybug", 0.3f, 0.16f, 0, 24, 1, 0.3f, 2f),
-            new EdDef(EdKind.Beetle, "Beetle", 0.4f, 0.2f, 0, 18, 1, 0.4f, 3f),
-            new EdDef(EdKind.Flower, "Flower", 0.35f, 0.15f, 0, 30),
-            new EdDef(EdKind.Mushroom, "Mushroom", 0.5f, 0.25f, 0, 14),
-            new EdDef(EdKind.Frog, "Frog", 0.7f, 0.3f, 0, 10, 1, 1f, 3f),
-            new EdDef(EdKind.Cat, "Cat", 0.9f, 0.35f, 1, 10, 1, 1.3f, 6f),
-            new EdDef(EdKind.Dog, "Dog", 1.1f, 0.45f, 1, 10, 1, 1.5f, 7f),
-            new EdDef(EdKind.Human, "Person", 1.4f, 0.35f, 1, 36, 1, 1f, 8f),
-            new EdDef(EdKind.Bench, "Bench", 1.6f, 0.7f, 1, 10),
-            new EdDef(EdKind.Bike, "Bike", 1.5f, 0.6f, 1, 8),
-            new EdDef(EdKind.Mailbox, "Mailbox", 1.3f, 0.35f, 1, 10),
-            new EdDef(EdKind.Lamp, "Street lamp", 1.2f, 0.25f, 1, 12),
-            new EdDef(EdKind.Tree, "Tree", 2.4f, 0.8f, 1, 16),
-            new EdDef(EdKind.Car, "Car", 2.8f, 1.2f, 1, 12, 2, 5f, 31f),
-            new EdDef(EdKind.Bus, "Bus", 4f, 1.6f, 2, 6, 2, 4f, 50f),
-            new EdDef(EdKind.House, "House", 4.5f, 2f, 2, 14),
-            new EdDef(EdKind.Shop, "Shop", 5f, 2.2f, 2, 8),
-            new EdDef(EdKind.Tower, "Tower", 7f, 2f, 2, 6),
-            new EdDef(EdKind.Skyscraper, "Skyscraper", 9f, 2.4f, 2, 4),
+            // streamed critters (weight)
+            new EdDef(EdKind.Ant, "Ant", 0.02f, 0.5f, 0.25f, -1, 0, 5f, 1, 0.05f, 0.3f),
+            new EdDef(EdKind.Ladybug, "Ladybug", 0.025f, 0.5f, 0.3f, -1, 0, 1f, 1, 0.03f, 0.2f),
+            new EdDef(EdKind.Beetle, "Beetle", 0.04f, 0.5f, 0.4f, -1, 0, 2f, 1, 0.06f, 0.4f),
+            new EdDef(EdKind.Cricket, "Cricket", 0.05f, 0.5f, 0.05f, -1, 0, 1.5f, 1, 0.25f, 0.6f, true),
+            new EdDef(EdKind.Worm, "Worm", 0.08f, 0.35f, 0.08f, -1, 0, 1f, 1, 0.02f, 0.2f),
+            new EdDef(EdKind.Mouse, "Mouse", 0.1f, 0.45f, 0.1f, -1, 0, 1.2f, 1, 0.5f, 2f),
+            new EdDef(EdKind.Frog, "Frog", 0.12f, 0.45f, 0.7f, -1, 0, 0.5f, 1, 0.3f, 1f, true),
+            new EdDef(EdKind.Mushroom, "Mushroom", 0.15f, 0.5f, 0.5f, -1, 0, 0.5f),
+            new EdDef(EdKind.Flower, "Flower", 0.1f, 0.4f, 0.35f, -1, 0, 1f),
+            // placed once over the world
+            new EdDef(EdKind.Bird, "Bird", 0.2f, 0.45f, 0.2f, 0, 220, 0, 1, 1f, 6f),
+            new EdDef(EdKind.Rat, "Rat", 0.25f, 0.45f, 0.25f, 1, 260, 0, 1, 0.8f, 4f),
+            new EdDef(EdKind.Rabbit, "Rabbit", 0.4f, 0.45f, 0.4f, 0, 120, 0, 1, 1.2f, 6f, true),
+            new EdDef(EdKind.Cat, "Cat", 0.5f, 0.45f, 0.9f, 1, 240, 0, 1, 1f, 8f),
+            new EdDef(EdKind.Dog, "Dog", 0.7f, 0.45f, 1.1f, 1, 240, 0, 1, 1.4f, 10f),
+            new EdDef(EdKind.Human, "Person", 1.7f, 0.25f, 1.4f, 1, 420, 0, 1, 1.3f, 20f),
+            new EdDef(EdKind.Mailbox, "Mailbox", 1.3f, 0.3f, 1.3f, 1, 200, 0),
+            new EdDef(EdKind.Bike, "Bike", 1.8f, 0.4f, 1.5f, 1, 150, 0),
+            new EdDef(EdKind.Bench, "Bench", 2f, 0.45f, 1.6f, 1, 150, 0),
+            new EdDef(EdKind.Lamp, "Street lamp", 4f, 0.08f, 1.2f, 1, 300, 0),
+            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 1, 60, 0, 2, 12f, RoadSub),
+            new EdDef(EdKind.Tree, "Tree", 7f, 0.25f, 2.4f, 1, 500, 0),
+            new EdDef(EdKind.House, "House", 10f, 0.35f, 4.5f, 1, 260, 0),
+            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 2, 80, 0, 2, 14f, RoadCity),
+            new EdDef(EdKind.Bus, "Bus", 12f, 0.3f, 4f, 2, 40, 0, 2, 10f, RoadCity),
+            new EdDef(EdKind.Shop, "Shop", 14f, 0.35f, 5f, 2, 120, 0),
+            new EdDef(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, 2, 80, 0),
+            new EdDef(EdKind.Tower, "Tower", 30f, 0.23f, 7f, 2, 50, 0),
+            new EdDef(EdKind.Skyscraper, "Skyscraper", 60f, 0.22f, 9f, 2, 25, 0),
         };
 
+        // placed objects (static + movers)
         readonly List<Edible> edibles = new List<Edible>();
+        readonly List<Edible> movers = new List<Edible>();
         readonly Dictionary<int, Edible> edById = new Dictionary<int, Edible>();
+        readonly Dictionary<long, List<Edible>> grid = new Dictionary<long, List<Edible>>(); // static objects by cell
+        readonly HashSet<int> devEaten = new HashSet<int>(); // critters regenerate deterministically, so remember what's gone
+        // streamed critters
+        class CritCellData { public int epoch; public List<Edible> list = new List<Edible>(); }
+        readonly Dictionary<long, CritCellData> crit = new Dictionary<long, CritCellData>();
+        float critScanT;
+        int devSeed;
+
         Transform devRoot;
         float devT, devLeft;
         bool devActive;
-        int devNextId;
-        float devRefillT;
         readonly List<Snake> soloSnakes = new List<Snake>();
         readonly Dictionary<Snake, float> soloRespawn = new Dictionary<Snake, float>();
         readonly List<Snake> devPopping = new List<Snake>();
         readonly Dictionary<Snake, float> segAcc = new Dictionary<Snake, float>();
         List<KeyValuePair<string, int>> devRanking;
         string lastZone;
+        float bounceCd;
         static readonly Dictionary<string, Mesh> edMesh = new Dictionary<string, Mesh>();
+        readonly List<Edible> nearBuf = new List<Edible>();
 
         bool IsDevour => (mode == Mode.Devour) || (mode == Mode.Online && roomMode == 4);
+
+        static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
+        static int Cell(float v, float size) => Mathf.FloorToInt(v / size);
 
         // ---------------- world ----------------
         void LoadDevour(int seed)
@@ -77,105 +113,244 @@ namespace Snake3D
             SetWeather(Wx.None);
             StoreBaseLight(world.biome);
             devActive = true;
+            devSeed = seed;
             devT = 0f;
-            devNextId = 1;
             devRoot = new GameObject("Devour").transform;
             devRoot.SetParent(transform, false);
             BuildZones();
             var rng = new System.Random(seed);
+            int id = 1;
             foreach (var d in EdDefs)
-                for (int i = 0; i < d.count; i++) PlaceEdible(d, rng, devNextId++);
+                for (int i = 0; i < d.count; i++) PlaceEdible(d, rng, id++);
         }
 
         void ClearDevour()
         {
             devActive = false;
-            foreach (var e in edibles) if (e.t) Destroy(e.t.gameObject);
-            edibles.Clear(); edById.Clear();
+            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear();
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
             soloSnakes.Clear(); soloRespawn.Clear(); devPopping.Clear(); segAcc.Clear();
             World.R = 30f;
+            if (cam != null) cam.nearClipPlane = 0.3f;
         }
 
         static float R01(System.Random r) => (float)r.NextDouble();
 
+        static void ZoneRange(int zone, out float r0, out float r1)
+        {
+            if (zone == 0) { r0 = 2f; r1 = ZoneGarden - 4f; }
+            else if (zone == 1) { r0 = ZoneGarden + 4f; r1 = ZoneCity - 5f; }
+            else { r0 = ZoneCity + 5f; r1 = DevR - 12f; }
+        }
+
+        static bool OnRoad(float rr, float pad) => Mathf.Abs(rr - RoadSub) < 6f + pad || Mathf.Abs(rr - RoadCity) < 9f + pad;
+
         void PlaceEdible(EdDef d, System.Random rng, int id)
         {
-            float r0 = d.zone == 0 ? 3f : d.zone == 1 ? 22f : 43f, r1 = d.zone == 0 ? 19f : d.zone == 1 ? 39f : 57f;
+            ZoneRange(d.zone, out float r0, out float r1);
             Vector2 p = Vector2.zero; float ang = 0f;
-            for (int tries = 0; tries < 40; tries++)
+            bool ok = false;
+            for (int tries = 0; tries < 30 && !ok; tries++)
             {
                 ang = R01(rng) * Mathf.PI * 2f;
                 float rr = Mathf.Sqrt(Mathf.Lerp(r0 * r0, r1 * r1, R01(rng)));
-                if (d.move == 2) rr = d.len;
-                else if ((rr > 28.5f && rr < 33.5f) || (rr > 47f && rr < 53f)) continue; // keep roads clear
+                if (d.move == 2) rr = d.len + (R01(rng) < 0.5f ? -2.5f : 2.5f) * (d.len > 200f ? 1.5f : 1f);
+                else if (OnRoad(rr, d.rad)) continue;
                 p = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rr;
-                bool ok = true;
-                if (d.move == 0)
-                    foreach (var o in edibles)
-                        if (o.d.move == 0 && (o.basePos - p).magnitude < o.d.rad + d.rad + 0.6f) { ok = false; break; }
-                if (ok) break;
+                ok = d.move != 0 || FreeOfStatics(p, d.rad + 0.5f);
             }
-            SpawnEdible(d, id, p, R01(rng) * 6.28f, R01(rng) * 10f, ang, rng.Next(2) == 0 ? 1 : -1, rng.Next(3));
+            float dirA = R01(rng) * 6.28f, phase = R01(rng) * 10f; int variant = rng.Next(3);
+            if (!ok) return;
+            var e = NewEdible(d, id, p, dirA, phase, variant);
+            if (d.move == 2) { e.ringR = p.magnitude; e.phase = ang; e.ringSign = p.magnitude < d.len ? 1 : -1; }
+            AddEdible(e);
         }
 
-        Edible SpawnEdible(EdDef d, int id, Vector2 p, float dirA, float phase, float ringA, int ringSign, int variant)
+        bool FreeOfStatics(Vector2 p, float r)
         {
-            var go = world.MakeObj(d.name, EdMeshFor(d.k, variant), devRoot, d.s >= 2f);
-            var e = new Edible { id = id, d = d, t = go.transform, basePos = p, p = p, dirA = dirA, phase = phase, ringR = d.len, ringSign = ringSign };
-            if (d.move == 2) e.phase = ringA;
-            go.transform.position = new Vector3(p.x, 0, p.y);
-            go.transform.rotation = Quaternion.Euler(0, dirA * Mathf.Rad2Deg, 0);
-            if (d.k == EdKind.Lamp) world.Tint(go.GetComponent<Renderer>(), Color.white, 0.15f);
-            edibles.Add(e); edById[id] = e;
+            int cx = Cell(p.x, GridCell), cy = Cell(p.y, GridCell);
+            int span = Mathf.CeilToInt((r + 15f) / GridCell);
+            for (int x = cx - span; x <= cx + span; x++)
+                for (int y = cy - span; y <= cy + span; y++)
+                    if (grid.TryGetValue(Key(x, y), out var l))
+                        foreach (var o in l) if ((o.p - p).magnitude < o.d.rad + r) return false;
+            return true;
+        }
+
+        Edible NewEdible(EdDef d, int id, Vector2 p, float dirA, float phase, int variant)
+        {
+            var e = new Edible { id = id, d = d, basePos = p, p = p, dirA = dirA, phase = phase, variant = variant, mesh = EdMeshFor(d.k, variant) };
+            e.m = Matrix4x4.TRS(new Vector3(p.x, 0, p.y), Quaternion.Euler(0, dirA * Mathf.Rad2Deg, 0), Vector3.one * d.Scale);
             return e;
+        }
+
+        void AddEdible(Edible e)
+        {
+            edibles.Add(e); edById[e.id] = e;
+            if (e.d.move != 0) { movers.Add(e); return; }
+            e.cell = Key(Cell(e.p.x, GridCell), Cell(e.p.y, GridCell));
+            if (!grid.TryGetValue(e.cell, out var l)) grid[e.cell] = l = new List<Edible>();
+            l.Add(e);
+        }
+
+        /// <summary>Removes an object by id wherever it lives (placed, moving or streamed critter) and remembers it as eaten.</summary>
+        void RemoveEdibleId(int id, bool burst)
+        {
+            devEaten.Add(id);
+            if (edById.TryGetValue(id, out var e)) RemoveEdible(e, burst);
         }
 
         void RemoveEdible(Edible e, bool burst)
         {
             if (e == null) return;
-            if (burst) world.Burst(new Vector3(e.p.x, 0.5f, e.p.y), Skins.H("FFF3E0"), Mathf.Clamp(Mathf.RoundToInt(e.d.s * 6), 4, 30), 2f + e.d.s * 0.5f, 0.1f + e.d.s * 0.04f);
-            edibles.Remove(e); edById.Remove(e.id);
-            if (e.t) Destroy(e.t.gameObject);
+            devEaten.Add(e.id);
+            if (burst) world.Burst(new Vector3(e.p.x, 0.3f * e.d.s, e.p.y), Skins.H("FFF3E0"), Mathf.Clamp(Mathf.RoundToInt(6 + e.d.s), 4, 26), 2f * Mathf.Max(0.05f, e.d.s), 0.12f * Mathf.Max(0.08f, e.d.s));
+            edById.Remove(e.id);
+            if (e.d.weight > 0f)
+            {
+                foreach (var c in crit.Values) if (c.list.Remove(e)) break;
+                return;
+            }
+            edibles.Remove(e);
+            if (e.d.move != 0) movers.Remove(e);
+            else if (grid.TryGetValue(e.cell, out var l)) l.Remove(e);
         }
 
-        /// <summary>Moving things (ants, people, cars…) follow paths driven by the shared match clock, so they line up on every phone.</summary>
+        // ---------------- streamed critters ----------------
+        static float CritRadius(float size) => Mathf.Clamp(size * 70f, 6f, 16f);
+
+        /// <summary>Critter cells around every small snake (≤ 1.5 m): same content on every phone (seeded by cell + time window).</summary>
+        void StreamCritters(List<Snake> snakes)
+        {
+            critScanT -= Time.deltaTime;
+            if (critScanT > 0f) return;
+            critScanT = 0.25f;
+            int epoch = Mathf.FloorToInt(devT / CritEpoch);
+            var keep = new HashSet<long>();
+            foreach (var s in snakes)
+            {
+                if (s == null || s.size > 1.5f) continue;
+                float rr = CritRadius(s.size);
+                int cx = Cell(s.pos.x, CritCell), cy = Cell(s.pos.z, CritCell), span = Mathf.CeilToInt(rr / CritCell);
+                for (int x = cx - span; x <= cx + span; x++)
+                    for (int y = cy - span; y <= cy + span; y++)
+                    {
+                        long k = Key(x, y);
+                        keep.Add(k);
+                        if (crit.TryGetValue(k, out var c) && c.epoch == epoch) continue;
+                        if (c != null) foreach (var e in c.list) edById.Remove(e.id);
+                        crit[k] = GenCritCell(x, y, epoch);
+                    }
+            }
+            var drop = new List<long>();
+            foreach (var kv in crit) if (!keep.Contains(kv.Key)) drop.Add(kv.Key);
+            foreach (var k in drop) { foreach (var e in crit[k].list) edById.Remove(e.id); crit.Remove(k); }
+        }
+
+        float critWeightSum = -1f;
+
+        CritCellData GenCritCell(int x, int y, int epoch)
+        {
+            var c = new CritCellData { epoch = epoch };
+            float cxm = (x + 0.5f) * CritCell, cym = (y + 0.5f) * CritCell;
+            float rr = new Vector2(cxm, cym).magnitude;
+            if (rr > DevR - 3f || OnRoad(rr, 0f)) return c;
+            if (critWeightSum < 0f) { critWeightSum = 0f; foreach (var d in EdDefs) critWeightSum += d.weight; }
+            int h = (x * 73856093) ^ (y * 19349663) ^ (epoch * 83492791) ^ devSeed;
+            var rng = new System.Random(h);
+            int n = rr < ZoneGarden ? 7 : rr < ZoneCity ? 4 : 2;
+            int cellIndex = ((x + 200) * 400 + (y + 200)) & 0x3FFFF;
+            for (int i = 0; i < n; i++)
+            {
+                int id = 10_000_000 + (epoch % 400) * 4_200_000 + cellIndex * 16 + i;
+                float pick = R01(rng) * critWeightSum;
+                EdDef d = EdDefs[0];
+                foreach (var dd in EdDefs) { if (dd.weight <= 0f) continue; pick -= dd.weight; if (pick <= 0f) { d = dd; break; } }
+                Vector2 p = new Vector2(x * CritCell + R01(rng) * CritCell, y * CritCell + R01(rng) * CritCell);
+                float dirA = R01(rng) * 6.28f, phase = R01(rng) * 10f; int variant = rng.Next(3);
+                if (devEaten.Contains(id)) continue;
+                var e = NewEdible(d, id, p, dirA, phase, variant);
+                c.list.Add(e);
+                edById[id] = e;
+            }
+            return c;
+        }
+
+        // ---------------- motion ----------------
+        void MoveOne(Edible e)
+        {
+            var d = e.d;
+            Vector2 p, face;
+            if (d.move == 1)
+            {
+                float x = e.phase + d.speed * devT, len = d.len;
+                float off = Mathf.PingPong(x, len) - len / 2f;
+                bool fwd = (Mathf.FloorToInt(x / len) % 2) == 0;
+                Vector2 dir = new Vector2(Mathf.Cos(e.dirA), Mathf.Sin(e.dirA));
+                p = e.basePos + dir * off;
+                face = fwd ? dir : -dir;
+                if (p.magnitude > DevR - 3f) p = p.normalized * (DevR - 3f);
+            }
+            else
+            {
+                float a = e.phase + e.ringSign * d.speed * devT / e.ringR;
+                p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * e.ringR;
+                face = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * e.ringSign;
+            }
+            e.p = p; e.face = face;
+            float hop = d.hop ? Mathf.Abs(Mathf.Sin(devT * 4f + e.phase)) * d.s * 0.4f : 0f;
+            e.m = Matrix4x4.TRS(new Vector3(p.x, hop, p.y), Quaternion.LookRotation(new Vector3(face.x, 0, face.y)), Vector3.one * d.Scale);
+        }
+
         void MoveEdibles()
         {
-            foreach (var e in edibles)
+            foreach (var e in movers) MoveOne(e);
+            foreach (var c in crit.Values) foreach (var e in c.list) if (e.d.move != 0) MoveOne(e);
+        }
+
+        // ---------------- drawing (GPU instancing) ----------------
+        readonly Dictionary<Mesh, List<Matrix4x4>> drawLists = new Dictionary<Mesh, List<Matrix4x4>>();
+        readonly Dictionary<Mesh, bool> drawShadow = new Dictionary<Mesh, bool>();
+        readonly Matrix4x4[] drawBuf = new Matrix4x4[1023];
+
+        void DevourRender()
+        {
+            if (!devActive || cam == null) return;
+            foreach (var l in drawLists.Values) l.Clear();
+            Vector3 cp = cam.transform.position;
+            float far = cam.farClipPlane;
+            foreach (var e in edibles) Queue(e, cp, far);
+            foreach (var c in crit.Values) foreach (var e in c.list) Queue(e, cp, far);
+            var mat = world.mat;
+            foreach (var kv in drawLists)
             {
-                var d = e.d;
-                if (d.move == 0) continue;
-                Vector2 p, face;
-                if (d.move == 1)
+                var list = kv.Value;
+                if (list.Count == 0) continue;
+                var shadows = drawShadow[kv.Key] && Save.Shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                for (int i = 0; i < list.Count; i += 1023)
                 {
-                    float x = e.phase + d.speed * devT, len = d.len;
-                    float off = Mathf.PingPong(x, len) - len / 2f;
-                    bool fwd = (Mathf.FloorToInt(x / len) % 2) == 0;
-                    Vector2 dir = new Vector2(Mathf.Cos(e.dirA), Mathf.Sin(e.dirA));
-                    p = e.basePos + dir * off;
-                    face = fwd ? dir : -dir;
-                    if (p.magnitude > DevR - 2f) p = p.normalized * (DevR - 2f);
+                    int n = Mathf.Min(1023, list.Count - i);
+                    list.CopyTo(i, drawBuf, 0, n);
+                    Graphics.DrawMeshInstanced(kv.Key, 0, mat, drawBuf, n, null, shadows, true);
                 }
-                else
-                {
-                    float a = e.phase + e.ringSign * d.speed * devT / e.ringR;
-                    p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * e.ringR;
-                    face = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * e.ringSign;
-                }
-                e.p = p; e.face = face;
-                float hop = d.k == EdKind.Frog ? Mathf.Abs(Mathf.Sin(devT * 4f + e.phase)) * 0.3f : 0f;
-                e.t.position = new Vector3(p.x, hop, p.y);
-                e.t.rotation = Quaternion.LookRotation(new Vector3(face.x, 0, face.y));
             }
+        }
+
+        void Queue(Edible e, Vector3 cp, float far)
+        {
+            float dx = e.p.x - cp.x, dz = e.p.y - cp.z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz + cp.y * cp.y * 0.25f);
+            if (dist > far || e.d.s / Mathf.Max(0.01f, dist) < 0.004f) return; // too far or too tiny to see
+            if (!drawLists.TryGetValue(e.mesh, out var l)) { drawLists[e.mesh] = l = new List<Matrix4x4>(); drawShadow[e.mesh] = e.d.s >= 1.5f; }
+            l.Add(e.m);
         }
 
         // ---------------- growth / eating ----------------
         void GrowBy(Snake s, float eaten)
         {
-            s.size = Mathf.Sqrt(s.size * s.size + 0.25f * eaten * eaten);
+            s.size = Mathf.Sqrt(s.size * s.size + GrowK * eaten * eaten) + 0.01f * eaten;
             float acc = (segAcc.TryGetValue(s, out var a) ? a : 0f) + Mathf.Clamp01(eaten / s.size) * 1.2f;
             int add = Mathf.FloorToInt(acc);
             segAcc[s] = acc - add;
@@ -184,29 +359,43 @@ namespace Snake3D
         }
 
         static float HeadR(Snake s) => 0.38f * s.size;
+        static float DevSpeed(float size) => 0.5f + 2.2f * Mathf.Pow(size, 0.6f);
 
-        /// <summary>Head against world objects: eat what's small enough, bounce off the rest. Returns what was eaten (or null).</summary>
+        /// <summary>Collects things that might touch a point: static objects (grid), movers and critters.</summary>
+        void Near(Vector2 h, float r)
+        {
+            nearBuf.Clear();
+            int cx = Cell(h.x, GridCell), cy = Cell(h.y, GridCell), span = Mathf.CeilToInt((r + 14f) / GridCell);
+            for (int x = cx - span; x <= cx + span; x++)
+                for (int y = cy - span; y <= cy + span; y++)
+                    if (grid.TryGetValue(Key(x, y), out var l)) nearBuf.AddRange(l);
+            foreach (var e in movers) if (Mathf.Abs(e.p.x - h.x) < r + e.d.rad && Mathf.Abs(e.p.y - h.y) < r + e.d.rad) nearBuf.Add(e);
+            int ccx = Cell(h.x, CritCell), ccy = Cell(h.y, CritCell), cs = Mathf.CeilToInt(r / CritCell) + 1;
+            for (int x = ccx - cs; x <= ccx + cs; x++)
+                for (int y = ccy - cs; y <= ccy + cs; y++)
+                    if (crit.TryGetValue(Key(x, y), out var c)) nearBuf.AddRange(c.list);
+        }
+
+        /// <summary>Head against world objects: eat the biggest thing small enough, bounce off the rest. Returns what was eaten (or null).</summary>
         Edible DevourContacts(Snake s)
         {
             Vector2 h = s.HeadXZ;
             float hr = HeadR(s);
-            for (int i = edibles.Count - 1; i >= 0; i--)
+            Near(h, hr + 2f);
+            Edible eat = null;
+            foreach (var e in nearBuf)
             {
-                var e = edibles[i];
                 float reach = e.d.rad + hr;
                 Vector2 dv = h - e.p;
                 if (dv.sqrMagnitude > reach * reach) continue;
-                if (e.d.s <= s.size * EatRatio) return e;
-                // too big: bounce away
-                Vector2 n = dv.sqrMagnitude > 1e-4f ? dv.normalized : -new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
+                if (e.d.s <= s.size * EatRatio) { if (eat == null || e.d.s > eat.d.s) eat = e; continue; }
+                Vector2 n = dv.sqrMagnitude > 1e-6f ? dv.normalized : -new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
                 s.DeflectFrom(n);
-                s.pos = new Vector3(e.p.x + n.x * (reach + 0.05f), 0, e.p.y + n.y * (reach + 0.05f));
-                if (s == snake && bounceCd <= 0f) { bounceCd = 0.6f; Sfx.I.Play("tick", 0.4f, 0.6f); Note("Too big to eat yet: " + e.d.name + " needs size " + (e.d.s / EatRatio).ToString("0.0"), 1.6f); }
+                s.pos = new Vector3(e.p.x + n.x * (reach + 0.02f * s.size), 0, e.p.y + n.y * (reach + 0.02f * s.size));
+                if (s == snake && bounceCd <= 0f) { bounceCd = 0.8f; Sfx.I.Play("tick", 0.4f, 0.6f); Note("Too big to eat yet: " + e.d.name + " needs size " + SizeText(e.d.s / EatRatio), 1.6f); }
             }
-            return null;
+            return eat;
         }
-
-        float bounceCd;
 
         /// <summary>Snake vs snake: a much bigger head swallows the other snake; otherwise bounce.</summary>
         Snake DevourSnakeContact(Snake s, List<Snake> all)
@@ -228,31 +417,46 @@ namespace Snake3D
             return null;
         }
 
+        static string SizeText(float s) => s < 1f ? Mathf.RoundToInt(s * 100f) + " cm" : s.ToString(s < 10f ? "0.0" : "0") + " m";
+
         string NextUnlock(float size)
         {
-            foreach (var d in EdDefs)
-                if (d.s > size * EatRatio) return (d.k == EdKind.Human ? "People" : d.name.EndsWith("s") ? d.name + "es" : d.name + "s") + " at size " + (d.s / EatRatio).ToString("0.0");
-            return "you can eat everything!";
+            EdDef best = null;
+            foreach (var d in EdDefs) if (d.s > size * EatRatio && (best == null || d.s < best.s)) best = d;
+            if (best == null) return "you can eat everything!";
+            string n = best.k == EdKind.Human ? "People" : best.k == EdKind.Mouse ? "Mice" : best.name.EndsWith("s") || best.name.EndsWith("h") ? best.name + "es" : best.name + "s";
+            return n + " at " + SizeText(best.s / EatRatio);
         }
 
         // ---------------- computer snakes ----------------
         void DevBotSteer(Snake s, List<Snake> all)
         {
             Vector2 h = s.HeadXZ;
-            float best = 0f; Vector2 target = h + new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)) * 5f;
-            foreach (var e in edibles)
+            float look = Mathf.Clamp(s.size * 25f, 3f, 60f);
+            Near(h, look);
+            float best = 0f; Vector2 target = h + new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)) * look * 0.5f;
+            foreach (var e in nearBuf)
             {
                 if (e.d.s > s.size * EatRatio) continue;
-                float d = (e.p - h).magnitude + 0.5f;
+                float d = (e.p - h).magnitude + s.size;
+                if (d > look * 1.5f) continue;
                 float v = e.d.s * e.d.s / d;
                 if (v > best) { best = v; target = e.p; }
+            }
+            if (best == 0f)
+            {
+                // nothing edible nearby: wander toward the ring that suits this size
+                float r = h.magnitude;
+                float want = s.size < 0.6f ? ZoneGarden * 0.5f : s.size < 6f ? (ZoneGarden + ZoneCity) * 0.5f : (ZoneCity + DevR) * 0.5f;
+                Vector2 dirOut = r > 0.1f ? h / r : Vector2.up;
+                target = dirOut * want + new Vector2(-dirOut.y, dirOut.x) * 20f;
             }
             foreach (var o in all)
             {
                 if (o == null || o == s || !o.alive) continue;
                 float d = (o.HeadXZ - h).magnitude;
-                if (o.size > s.size * 1.12f && d < 7f * o.size) { target = h + (h - o.HeadXZ).normalized * 10f; break; }           // flee
-                if (s.size > o.size * 1.25f && d < 12f && o.size * o.size * 2f / d > best) { best = o.size * o.size * 2f / d; target = o.HeadXZ; } // hunt
+                if (o.size > s.size * 1.12f && d < 7f * o.size) { target = h + (h - o.HeadXZ).normalized * 10f * s.size; break; }
+                if (s.size > o.size * 1.25f && d < 15f * s.size && o.size * o.size * 2f / (d + s.size) > best) { best = o.size * o.size * 2f / (d + s.size); target = o.HeadXZ; }
             }
             Vector2 to = target - h;
             float desired = Mathf.Atan2(to.x, to.y);
@@ -265,30 +469,32 @@ namespace Snake3D
         {
             mode = Mode.Devour;
             dailyRun = false;
-            int seed = Random.Range(1, 1 << 20);
-            LoadDevour(seed);
+            LoadDevour(Random.Range(1, 1 << 20));
             if (snake != null) Destroy(snake.gameObject);
-            snake = MakeDevSnake("me", Save.PlayerName, Skins.Current, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), new Vector2(0, -6), 0f, true);
+            snake = MakeDevSnake("me", Save.PlayerName, Skins.Current, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), new Vector2(0, -0.8f), 0f);
             snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
             for (int i = 0; i < 3; i++)
             {
                 float a = i * 2.09f + 0.6f;
-                var b = MakeDevSnake("bot" + i, BotNames[Random.Range(0, BotNames.Length)], Skins.All[Random.Range(1, Skins.All.Length)], 0, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 12f, a + Mathf.PI * 0.5f, false);
+                var b = MakeDevSnake("bot" + i, BotNames[Random.Range(0, BotNames.Length)], Skins.All[Random.Range(1, Skins.All.Length)], 0, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 3f, a + Mathf.PI * 0.5f);
                 b.isBot = true;
                 if (Random.value < 0.6f) b.Dress(Random.Range(1, 13), Random.value < 0.4f ? Random.Range(1, 8) : 0, 0);
             }
             score = 0; apples = 0; combo = 1; playTime = 0f; newBest = false; unlockMsg = null;
             Run.Reset(false);
             devLeft = DevTime;
-            devRefillT = 2f;
             camYaw = 0f; camLook = snake.pos;
+            cam.transform.position = snake.pos + new Vector3(0, 0.5f, -0.6f);
             popups.Clear();
             readyT = 1.8f; lastCount = 4;
             touching = false; touchSteer = 0f;
+            lastZone = null;
+            critScanT = 0f;
+            StreamCritters(soloSnakes);
             state = State.Ready;
         }
 
-        Snake MakeDevSnake(string id, string name, Skin skin, int skinIndex, Vector2 p, float heading, bool mine)
+        Snake MakeDevSnake(string id, string name, Skin skin, int skinIndex, Vector2 p, float heading)
         {
             var s = new GameObject("Snake " + name).AddComponent<Snake>();
             s.transform.SetParent(transform, false);
@@ -296,7 +502,7 @@ namespace Snake3D
             s.Build(world, skin, new Vector3(p.x, 0, p.y), heading, 10);
             s.id = id; s.displayName = name; s.skinIndex = skinIndex;
             s.ghost = true;      // no self-crash, walls bounce
-            s.speed = 5f;
+            s.speed = DevSpeed(StartSize);
             s.protect = 2f;
             soloSnakes.Add(s);
             return s;
@@ -306,6 +512,7 @@ namespace Snake3D
         {
             devT += dt; devLeft -= dt; playTime += dt;
             bounceCd -= dt;
+            StreamCritters(soloSnakes);
             MoveEdibles();
             foreach (var s in new List<Snake>(soloSnakes))
             {
@@ -316,37 +523,29 @@ namespace Snake3D
                     continue;
                 }
                 if (s == snake) ReadControls(dt); else DevBotSteer(s, soloSnakes);
-                s.speed = 5f + Mathf.Min(s.size, 8f) * 0.55f;
+                s.speed = DevSpeed(s.size);
                 s.Step(dt);
                 var e = DevourContacts(s);
-                if (e != null) DevEat(s, e, true);
+                if (e != null) DevEat(s, e);
                 var victim = DevourSnakeContact(s, soloSnakes);
                 if (victim != null) DevGulp(s, victim);
             }
             for (int i = devPopping.Count - 1; i >= 0; i--)
                 if (!devPopping[i].PopStep(dt, clock, out _)) { devPopping[i].SetVisible(false); devPopping.RemoveAt(i); }
-            // little critters come back so small snakes always have food
-            devRefillT -= dt;
-            if (devRefillT <= 0f)
-            {
-                devRefillT = 1.5f;
-                int small = 0;
-                foreach (var e in edibles) if (e.d.zone == 0) small++;
-                if (small < 120) PlaceEdible(EdDefs[Random.Range(0, 6)], new System.Random(Random.Range(0, 1 << 20)), devNextId++);
-            }
             score = Mathf.RoundToInt(snake.size * 100f);
             Run.score = score;
             CheckZoneNote();
             if (devLeft <= 0f) EndDevourSolo();
         }
 
-        void DevEat(Snake s, Edible e, bool local)
+        void DevEat(Snake s, Edible e)
         {
+            float rel = e.d.s / Mathf.Max(0.01f, s.size);
             GrowBy(s, e.d.s);
             RemoveEdible(e, true);
             if (s != snake) return;
-            Sfx.I.Play(e.d.s >= 4f ? "gold" : "eat", 0.6f, Mathf.Lerp(1.3f, 0.7f, Mathf.Clamp01(e.d.s / 9f)));
-            if (e.d.s >= 2.4f) { AddPopup(new Vector3(e.p.x, e.d.s * 0.5f, e.p.y), e.d.name.ToUpper() + "!", Skins.H("FFD54F"), 1.1f + e.d.s * 0.05f); shakeT = Mathf.Min(0.5f, e.d.s * 0.05f); }
+            Sfx.I.Play(rel > 0.6f ? "gold" : "eat", 0.6f, Mathf.Lerp(1.4f, 0.8f, Mathf.Clamp01(rel)));
+            if (rel > 0.45f || e.d.s >= 4f) { AddPopup(new Vector3(e.p.x, e.d.s * 0.5f, e.p.y), e.d.name.ToUpper() + "!", Skins.H("FFD54F"), 1.1f); shakeT = Mathf.Min(0.35f, rel * 0.3f); }
             Stats.Add(Stats.DevourEats);
             if (e.d.k == EdKind.Skyscraper) Stats.Add(Stats.Skyscrapers);
             if (e.d.k == EdKind.Human) Stats.Add(Stats.People);
@@ -360,7 +559,7 @@ namespace Snake3D
             victim.ResetPop();
             devPopping.Add(victim);
             soloRespawn[victim] = clock + RespawnDelay;
-            world.Burst(victim.pos + Vector3.up * 0.5f * victim.size, Color.white, 16, 4f, 0.15f);
+            world.Burst(victim.pos + Vector3.up * 0.5f * victim.size, Color.white, 16, 4f * victim.size, 0.15f * victim.size);
             if (eater == snake)
             {
                 AddPopup(victim.pos, "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
@@ -382,12 +581,11 @@ namespace Snake3D
             soloSnakes.Remove(s);
             devPopping.Remove(s);
             float a = Random.Range(0f, Mathf.PI * 2f);
-            Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * Random.Range(6f, 16f);
-            var skin = s == snake ? Skins.Current : Skins.All[Mathf.Max(1, s.skinIndex)];
-            var n = MakeDevSnake(s.id, s.displayName, s == snake ? skin : Skins.All[Random.Range(1, Skins.All.Length)], s.skinIndex, p, a + Mathf.PI, s == snake);
+            Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * Random.Range(4f, ZoneGarden * 0.7f);
+            var n = MakeDevSnake(s.id, s.displayName, s == snake ? Skins.Current : Skins.All[Random.Range(1, Skins.All.Length)], s.skinIndex, p, a + Mathf.PI);
             n.isBot = s.isBot;
             n.Dress(s.hat, s.glasses, s.trail);
-            if (s == snake) { snake = n; camYaw = n.heading * Mathf.Rad2Deg; }
+            if (s == snake) { snake = n; camYaw = n.heading * Mathf.Rad2Deg; camLook = n.pos; cam.transform.position = n.pos + new Vector3(0, 0.5f, -0.6f); }
             Destroy(s.gameObject);
         }
 
@@ -398,7 +596,7 @@ namespace Snake3D
             devRanking.Sort((a, b) => b.Value.CompareTo(a.Value));
             newBest = Save.SubmitScore(Mode.Devour, score);
             Save.Games = Save.Games + 1;
-            AddPoints(score / 2);
+            AddPoints(score / 10);
             bool won = devRanking.Count > 0 && devRanking[0].Key.EndsWith("(you)");
             if (won) Stats.Add(Stats.DevourWins);
             Ach.Evaluate();
@@ -409,8 +607,9 @@ namespace Snake3D
 
         void CheckZoneNote()
         {
+            if (snake == null) return;
             float r = snake.HeadXZ.magnitude;
-            string z = r < 20.5f ? "THE GARDEN" : r < 41f ? "THE TOWN" : "THE CITY";
+            string z = r < ZoneGarden ? "THE GARDEN" : r < ZoneCity ? "THE SUBURBS" : "THE CITY";
             if (z != lastZone) { if (lastZone != null && state == State.Playing) Note(z, 1.5f); lastZone = z; }
         }
 
@@ -418,20 +617,19 @@ namespace Snake3D
         void BuildZones()
         {
             var mb = new MB();
-            Ring(mb, 20.5f, 41f, 0.02f, Skins.H("9CC97A"), 0.05f);
-            Ring(mb, 41f, 58.6f, 0.025f, Skins.H("7C8086"), 0.03f);
-            Ring(mb, 28.5f, 33.5f, 0.035f, Skins.H("55595E"), 0.02f);
-            Ring(mb, 47f, 53f, 0.035f, Skins.H("55595E"), 0.02f);
-            Ring(mb, 20f, 20.8f, 0.03f, Skins.H("C9C9C0"), 0f);
-            Ring(mb, 40.6f, 41.4f, 0.03f, Skins.H("C9C9C0"), 0f);
-            Dashes(mb, 31f, 0.045f); Dashes(mb, 50f, 0.045f);
-            var go = world.MakeObj("Zones", mb.Build("zones"), devRoot, false);
-            _ = go;
+            Ring(mb, ZoneGarden, ZoneCity, 0.02f, Skins.H("9CC97A"), 0.05f);
+            Ring(mb, ZoneCity, DevR - 1f, 0.025f, Skins.H("7C8086"), 0.03f);
+            Ring(mb, RoadSub - 6f, RoadSub + 6f, 0.035f, Skins.H("55595E"), 0.02f);
+            Ring(mb, RoadCity - 9f, RoadCity + 9f, 0.035f, Skins.H("55595E"), 0.02f);
+            Ring(mb, ZoneGarden - 1f, ZoneGarden + 1f, 0.03f, Skins.H("C9C9C0"), 0f);
+            Ring(mb, ZoneCity - 1.5f, ZoneCity + 1.5f, 0.03f, Skins.H("C9C9C0"), 0f);
+            Dashes(mb, RoadSub, 0.045f, 1.2f); Dashes(mb, RoadCity, 0.045f, 1.8f);
+            world.MakeObj("Zones", mb.Build("zones"), devRoot, false);
         }
 
         static void Ring(MB mb, float r0, float r1, float y, Color c, float var)
         {
-            int n = 140;
+            int n = 360;
             var r = new System.Random(Mathf.RoundToInt(r0 * 100));
             for (int i = 0; i < n; i++)
             {
@@ -444,17 +642,17 @@ namespace Snake3D
             }
         }
 
-        static void Dashes(MB mb, float r, float y)
+        static void Dashes(MB mb, float r, float y, float w)
         {
-            int n = Mathf.RoundToInt(r * 1.2f);
+            int n = Mathf.RoundToInt(r * 0.6f);
             for (int i = 0; i < n; i++)
             {
                 float a = i * Mathf.PI * 2 / n;
-                Kit.Box(mb, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.18f, 0.02f, 1.2f), Color.white);
+                Kit.Box(mb, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.25f * w, 0.02f, 2.5f * w), Color.white);
             }
         }
 
-        // ---------------- meshes ----------------
+        // ---------------- meshes (built at their "design" size, scaled per instance) ----------------
         static Matrix4x4 ET(float x, float y, float z, float ry = 0, float sx = 1, float sy = 1, float sz = 1) => Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.Euler(0, ry, 0), new Vector3(sx, sy, sz));
 
         static Mesh EdMeshFor(EdKind k, int variant)
@@ -609,6 +807,53 @@ namespace Snake3D
                     Kit.Box(mb, ET(0, 16.4f, 0), new Vector3(3f, 0.8f, 3f), Skins.H("455A64"));
                     Kit.Cone(mb, ET(0, 16.8f, 0), 4, 0.08f, 0.02f, 2.5f, Skins.H("B0BEC5"));
                     break;
+                case EdKind.Cricket:
+                    Kit.Ico(mb, ET(0, 0.008f, 0, 0, 0.006f, 0.006f, 0.02f), 1, Skins.H("7CB342"), 0, 0.1f, 1);
+                    for (int sg = -1; sg <= 1; sg += 2) Kit.Box(mb, Matrix4x4.TRS(new Vector3(sg * 0.007f, 0.01f, -0.01f), Quaternion.Euler(-35, sg * 10, 0), Vector3.one), new Vector3(0.002f, 0.002f, 0.025f), Skins.H("558B2F"));
+                    break;
+                case EdKind.Worm:
+                    for (int i = 0; i < 6; i++) Kit.Ico(mb, ET(Mathf.Sin(i * 0.9f) * 0.006f, 0.005f, -0.03f + i * 0.012f, 0, 0.006f, 0.005f, 0.008f), 0, Skins.H("E8A0A0") * (0.9f + 0.02f * i), 0, 0.05f, i);
+                    break;
+                case EdKind.Mouse:
+                {
+                    Color fur = new[] { Skins.H("9E9E9E"), Skins.H("8D6E63"), Skins.H("EEEEEE") }[variant];
+                    Kit.Ico(mb, ET(0, 0.018f, 0, 0, 0.022f, 0.018f, 0.035f), 1, fur, 0, 0.08f, 1);
+                    Kit.Ico(mb, ET(0, 0.02f, 0.035f, 0, 0.013f, 0.012f, 0.016f), 1, fur, 0, 0.08f, 2);
+                    for (int sg = -1; sg <= 1; sg += 2) Kit.Ico(mb, ET(sg * 0.01f, 0.034f, 0.03f, 0, 0.008f, 0.009f, 0.003f), 0, Skins.H("F8BBD0"), 0, 0, 3);
+                    Kit.Box(mb, Matrix4x4.TRS(new Vector3(0, 0.01f, -0.06f), Quaternion.Euler(-10, 0, 0), Vector3.one), new Vector3(0.003f, 0.003f, 0.05f), Skins.H("F48FB1"));
+                    break;
+                }
+                case EdKind.Bird:
+                {
+                    Color c = new[] { Skins.H("6D4C41"), Skins.H("1565C0"), Skins.H("F44336") }[variant];
+                    Kit.Ico(mb, ET(0, 0.05f, 0, 0, 0.045f, 0.045f, 0.07f), 1, c, 0, 0.08f, 1);
+                    Kit.Ico(mb, ET(0, 0.09f, 0.06f, 0, 0.035f, 0.035f, 0.035f), 1, c, 0, 0.08f, 2);
+                    Kit.Cone(mb, Matrix4x4.TRS(new Vector3(0, 0.09f, 0.09f), Quaternion.Euler(90, 0, 0), Vector3.one), 4, 0.01f, 0f, 0.03f, Skins.H("FFB300"));
+                    for (int sg = -1; sg <= 1; sg += 2) Kit.Ico(mb, ET(sg * 0.05f, 0.07f, -0.01f, 0, 0.04f, 0.01f, 0.06f), 0, c * 0.85f, 0, 0.05f, 3);
+                    Kit.Box(mb, ET(0, 0.06f, -0.09f), new Vector3(0.04f, 0.008f, 0.06f), c * 0.8f);
+                    break;
+                }
+                case EdKind.Rat:
+                    Kit.Ico(mb, ET(0, 0.04f, 0, 0, 0.05f, 0.04f, 0.09f), 1, Skins.H("6D6D6D"), 0, 0.08f, 1);
+                    Kit.Ico(mb, ET(0, 0.045f, 0.09f, 0, 0.03f, 0.028f, 0.04f), 1, Skins.H("6D6D6D"), 0, 0.08f, 2);
+                    Kit.Box(mb, Matrix4x4.TRS(new Vector3(0, 0.02f, -0.15f), Quaternion.Euler(-8, 0, 0), Vector3.one), new Vector3(0.008f, 0.008f, 0.14f), Skins.H("D7A6A6"));
+                    break;
+                case EdKind.Rabbit:
+                {
+                    Color c = new[] { Skins.H("BCAAA4"), Skins.H("EEEEEE"), Skins.H("8D6E63") }[variant];
+                    Kit.Ico(mb, ET(0, 0.1f, 0, 0, 0.09f, 0.09f, 0.13f), 1, c, 0, 0.08f, 1);
+                    Kit.Ico(mb, ET(0, 0.17f, 0.1f, 0, 0.06f, 0.06f, 0.065f), 1, c, 0, 0.08f, 2);
+                    for (int sg = -1; sg <= 1; sg += 2) Kit.Ico(mb, ET(sg * 0.025f, 0.28f, 0.08f, 0, 0.018f, 0.07f, 0.012f), 0, c, 0, 0.05f, 3);
+                    Kit.Ico(mb, ET(0, 0.12f, -0.13f, 0, 0.03f, 0.03f, 0.03f), 0, Color.white, 0, 0, 4);
+                    break;
+                }
+                case EdKind.Apartment:
+                    Kit.Box(mb, ET(0, 2.6f, 0), new Vector3(4.2f, 5.2f, 3.2f), walls[variant] * 0.95f);
+                    for (int f = 0; f < 5; f++) for (int sd = 0; sd < 2; sd++)
+                        for (int wi = 0; wi < 4; wi++)
+                            Kit.Box(mb, Matrix4x4.TRS(new Vector3(0, 0.7f + f * 0.95f, 0), Quaternion.Euler(0, sd * 180, 0), Vector3.one) * Matrix4x4.TRS(new Vector3(-1.5f + wi * 1f, 0, 1.61f), Quaternion.identity, Vector3.one), new Vector3(0.55f, 0.5f, 0.03f), Skins.H("90CAF9"));
+                    Kit.Box(mb, ET(0, 5.3f, 0), new Vector3(4.4f, 0.2f, 3.4f), Skins.H("8D6E63"));
+                    break;
             }
             m = mb.Build(key);
             edMesh[key] = m;
@@ -630,9 +875,9 @@ namespace Snake3D
         // ---------------- HUD / results ----------------
         void DrawDevourHud()
         {
-            Label(R(0, 30, VW, 90), "SIZE " + snake.size.ToString("0.0"), sBig);
+            Label(R(0, 30, VW, 90), "SIZE " + SizeText(snake.size), sBig);
             int secs = Mathf.Max(0, Mathf.CeilToInt(devLeft));
-            Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 15 ? Skins.H("FF8A65") : Color.white);
+            Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 30 ? Skins.H("FF8A65") : Color.white);
             Label(R(20, 158, VW - 40, 36), "Next: " + NextUnlock(snake.size), new GUIStyle(sSmall) { fontSize = F(22) }, Skins.H("FFF59D"));
             var list = new List<Snake>(soloSnakes);
             list.Sort((a, b) => b.size.CompareTo(a.size));
@@ -640,7 +885,7 @@ namespace Snake3D
             for (int i = 0; i < list.Count; i++)
             {
                 var s = list[i];
-                Label(R(24, 210 + i * 34, 300, 34), (i + 1) + ". " + s.displayName + "  " + s.size.ToString("0.0"), row, s == snake ? Skins.H("FFF59D") : Color.white);
+                Label(R(24, 210 + i * 34, 330, 34), (i + 1) + ". " + s.displayName + "  " + SizeText(s.size), row, s == snake ? Skins.H("FFF59D") : Color.white);
             }
             if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
             if (!snake.alive && soloRespawn.TryGetValue(snake, out float at))
@@ -652,7 +897,7 @@ namespace Snake3D
                 Vector3 sp = cam.WorldToScreenPoint(s.pos + Vector3.up * (1.2f * s.size + 0.4f));
                 if (sp.z <= 0) continue;
                 bool danger = s.size > snake.size * 1.12f, prey = snake.size > s.size * 1.12f;
-                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName + " " + s.size.ToString("0.0"), tag,
+                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName + " " + SizeText(s.size), tag,
                     danger ? Skins.H("FF8A80") : prey ? Skins.H("B9F6CA") : Color.white);
             }
         }
@@ -671,28 +916,27 @@ namespace Snake3D
                 bool me = devRanking[i].Key.EndsWith("(you)");
                 dark.normal.textColor = right.normal.textColor = me ? Skins.H("2E7D32") : Skins.H("33432E");
                 GUI.Label(R(px + 30, top + 30 + i * 90, pw - 230, 80), (i + 1) + ". " + devRanking[i].Key, dark);
-                GUI.Label(R(px + pw - 200, top + 30 + i * 90, 176, 80), "size " + (devRanking[i].Value / 100f).ToString("0.0"), right);
+                GUI.Label(R(px + pw - 200, top + 30 + i * 90, 176, 80), SizeText(devRanking[i].Value / 100f), right);
             }
             float bw = 440, cx = VW / 2, by = top + 110 + n * 90;
             if (newBest) Label(R(0, by - 40, VW, 40), "New best size!", sSmall, Skins.H("FFE082"));
-            Label(R(0, by - 4, VW, 40), "Best size " + (Save.Best(Mode.Devour) / 100f).ToString("0.0"), sSmall);
+            Label(R(0, by - 4, VW, 40), "Best size " + SizeText(Save.Best(Mode.Devour) / 100f), sSmall);
             if (Btn(R(cx - bw / 2, by + 50, bw, 110), "PLAY AGAIN")) StartDevourSolo();
             if (Btn(R(cx - bw / 2, by + 186, bw, 100), "MENU")) StartAttract();
         }
     }
 }
-
 namespace Snake3D
 {
-    /// <summary>Devour online: the host owns world changes (removals, refills); each phone moves its own snake and decides what it eats.</summary>
+    /// <summary>Devour online: each phone moves its own snake and decides what it eats; eaten ids are shared so every phone removes them.
+    /// Critters are generated identically on every phone from the seed, so nothing needs to be sent to refill them.</summary>
     public partial class GameManager
     {
-        int devHostId = 100000;
-
         void DevourOnlineStep(float dt, bool playing)
         {
             if (playing) devT += dt;
             bounceCd -= dt;
+            StreamCritters(allSnakes);
             MoveEdibles();
             foreach (var pid in new List<string>(order))
             {
@@ -704,13 +948,13 @@ namespace Snake3D
                 if (!playing) continue;
                 if (m.p == myPid) { if (!onlineMenuOpen) ReadControls(dt); else s.steer = 0f; }
                 else DevBotSteer(s, allSnakes);
-                s.speed = 5f + Mathf.Min(s.size, 8f) * 0.55f;
+                s.speed = DevSpeed(s.size);
                 s.Step(dt);
                 var e = DevourContacts(s);
                 if (e != null)
                 {
                     int id = e.id;
-                    DevEat(s, e, true);
+                    DevEat(s, e);
                     if (isHost) Send(new NetMsg { k = "edx", fd = new[] { id }, p = m.p });
                     else Send(new NetMsg { k = "ed", i = id, p = m.p });
                 }
@@ -720,26 +964,6 @@ namespace Snake3D
                 if (m.p == myPid) { score = sz; Run.maxDevSize = Mathf.Max(Run.maxDevSize, s.size); } else m.score = sz;
             }
             if (playing) CheckZoneNote();
-            // host keeps the garden stocked with critters
-            if (isHost && playing)
-            {
-                devRefillT -= dt;
-                if (devRefillT <= 0f)
-                {
-                    devRefillT = 1.5f;
-                    int small = 0;
-                    foreach (var e in edibles) if (e.d.zone == 0) small++;
-                    if (small < 120)
-                    {
-                        int di = Random.Range(0, 6);
-                        float a = Random.Range(0f, 6.28f), rr = Random.Range(3f, 19f);
-                        Vector2 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
-                        int id = devHostId++;
-                        SpawnEdible(EdDefs[di], id, p, p.x * 7f, p.y * 3f, 0f, 1, id % 3);
-                        Send(new NetMsg { k = "eda", fa = new[] { new NetFood { i = id, t = di, x = p.x, z = p.y } } });
-                    }
-                }
-            }
         }
 
         void OnlineGulp(Snake eater, Snake victim)
