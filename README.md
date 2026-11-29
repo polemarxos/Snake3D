@@ -14,7 +14,6 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 - **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.
 - **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
 - **Combo**: eat within 3 seconds of the last snack for up to x5 points.
-- **Dash**: a quick burst of speed with a cooldown.
 - **24 maps** picked at random every game: 11 landscapes (meadow, autumn, snow, desert, volcano, swamp, candy, night, beach, mushroom, blossom) × layouts (scatter, ring, cross, islands, spiral, pillars, walls, rows), each with a fresh seed.
 - **7 skins** to unlock by best score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
 - Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
@@ -22,9 +21,9 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 ## Controls
 | Touch | Keyboard (editor) |
 |---|---|
-| Drag left / right: steer (drag further = sharper) | A / D or ← / → |
+| Joystick (default): drag anywhere, the snake goes that way | A / D or ← / → |
+| Swipe mode: drag left / right to steer, quick swipe = 90° turn | |
 | Quick swipe left / right: sharp 90° turn | |
-| Quick swipe up: dash | Space / W / ↑ |
 | II button or Back: pause | Esc |
 
 ## Build the APK on GitHub (no Unity install needed)
