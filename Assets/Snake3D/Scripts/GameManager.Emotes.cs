@@ -19,6 +19,7 @@ namespace Snake3D
         {
             Vector2 gui = new Vector2(screenBottomLeft.x, Screen.height - screenBottomLeft.y);
             if (PauseRect().Contains(gui)) return true;
+            if (Save.Joystick && DashRect().Contains(gui)) return true;
             if (mode == Mode.Online && EmoteRect().Contains(gui)) return true;
             if (mode == Mode.Online && emoteOpen && EmotePanelRect().Contains(gui)) return true;
             return false;

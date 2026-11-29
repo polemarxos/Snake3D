@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-11-29",
+    "changes": [
+      "New joystick controls (now the default): put your finger down anywhere and drag, and the snake turns to go that way. A round DASH button gives a burst of speed.",
+      "With the joystick, the camera follows from a fixed angle, so screen-right is always right.",
+      "The old swipe controls are still in Settings → Controls."
+    ]
+  },
+  {
     "version": "1.5.1",
     "date": "2026-11-29",
     "changes": [

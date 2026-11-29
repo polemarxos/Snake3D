@@ -1147,7 +1147,7 @@ namespace Snake3D
                 Label(R(0, VH * 0.34f, VW, 70), "OUT!", sBig);
                 if (w != null && w != snake) Label(R(0, VH * 0.34f + 80, VW, 44), "Watching " + w.displayName, sText);
             }
-            else if (state == State.Playing)
+            else if (state == State.Playing && !Save.Joystick)
             {
                 float cd = Mathf.Clamp01(1f - snake.boostCD / 3.5f);
                 Rect bar = R(VW / 2 - 120, VH - 90, 240, 22);

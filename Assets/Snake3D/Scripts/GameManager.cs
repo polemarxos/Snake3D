@@ -577,6 +577,7 @@ namespace Snake3D
         /// </summary>
         void ReadControls(float dt)
         {
+            if (Save.Joystick) { ReadJoystick(dt); return; }
             bool down = PointerDown(out Vector2 p);
             float lim = Screen.width * 0.11f;
             if (down && !touching)
@@ -662,7 +663,7 @@ namespace Snake3D
             else if (Save.TopDown)
             {
                 // high above, turning with the snake so its heading always points up the screen
-                camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
+                camYaw = Mathf.LerpAngle(camYaw, Save.Joystick ? 0f : cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
                 Quaternion q = Quaternion.Euler(0, camYaw, 0);
                 float hgt = 17f + Mathf.Min(cs.Length * 0.04f, 5f);
                 target = head + q * new Vector3(0, hgt, -4.5f);
@@ -671,11 +672,22 @@ namespace Snake3D
             }
             else
             {
-                camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
                 float grow = Mathf.Min(cs.Length * 0.035f, 3.5f);
-                Quaternion q = Quaternion.Euler(0, camYaw, 0);
-                target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow);
-                look = head + q * Vector3.forward * 3.2f + Vector3.up * 0.3f;
+                if (Save.Joystick)
+                {
+                    // fixed angle from the south, a bit higher, so screen directions match the joystick
+                    camYaw = Mathf.LerpAngle(camYaw, 0f, MathX.Damp(4f, dt));
+                    Quaternion qj = Quaternion.Euler(0, camYaw, 0);
+                    target = head + qj * new Vector3(0, 8.5f + grow, -6.5f - grow * 0.8f);
+                    look = head + qj * Vector3.forward * 1.5f;
+                }
+                else
+                {
+                    camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
+                    Quaternion q = Quaternion.Euler(0, camYaw, 0);
+                    target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow);
+                    look = head + q * Vector3.forward * 3.2f + Vector3.up * 0.3f;
+                }
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.1f);
             }
 
@@ -808,6 +820,7 @@ namespace Snake3D
                 case State.OnlineMenu: DrawOnlineMenu(); break;
                 case State.Lobby: DrawLobby(); break;
             }
+            DrawJoystickHud();
             DrawPopups();
             DrawToast();
             if (!string.IsNullOrEmpty(netNote) && Time.unscaledTime < netNoteUntil)
@@ -1017,21 +1030,23 @@ namespace Snake3D
         void DrawSettings()
         {
             Label(R(0, 60, VW, 90), "SETTINGS", sBig);
-            float bw = 520, cx = VW / 2, y = 200, bh = 94, gap = 112;
+            float bw = 520, cx = VW / 2, y = 180, bh = 86, gap = 100;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Sound: " + (Save.Sound ? "ON" : "OFF"), Save.Sound ? sBtn : sBtnOff)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Music: " + (Save.Music ? "ON" : "OFF"), Save.Music ? sBtn : sBtnOff)) { Save.Music = !Save.Music; Sfx.I.ApplySettings(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), Save.Vibrate ? sBtn : sBtnOff)) { Save.Vibrate = !Save.Vibrate; Haptics.Buzz(); }
             y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Controls: " + (Save.Joystick ? "JOYSTICK" : "SWIPE"))) Save.Joystick = !Save.Joystick;
+            y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Camera: " + (Save.TopDown ? "TOP-DOWN" : "CHASE"))) Save.TopDown = !Save.TopDown;
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Shadows: " + (Save.Shadows ? "ON" : "OFF"), Save.Shadows ? sBtn : sBtnOff)) { Save.Shadows = !Save.Shadows; ApplyShadows(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Day & night: " + (Save.DayNight ? "ON" : "OFF"), Save.DayNight ? sBtn : sBtnOff)) { Save.DayNight = !Save.DayNight; ApplyDayNight(dayPhase); }
-            y += gap + 10;
-            Label(R(40, y, VW - 80, 160),
-                "Drag left / right to steer\nQuick swipe left / right: sharp 90° turn\nQuick swipe up: dash\n\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
+            y += gap;
+            Label(R(40, y, VW - 80, 110),
+                (Save.Joystick ? "Joystick: drag anywhere, the snake goes that way · DASH button" : "Swipe: drag left/right to steer · quick swipe = 90° turn · swipe up = dash") + "\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
             if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
         }
 
@@ -1066,20 +1081,22 @@ namespace Snake3D
             {
                 if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
 
-                // dash indicator
+                // dash indicator (swipe mode; joystick mode has a DASH button)
                 float cd = Mathf.Clamp01(1f - snake.boostCD / 3.5f);
+                if (!Save.Joystick) {
                 Rect bar = R(VW / 2 - 120, VH - 90, 240, 22);
                 GUI.color = new Color(0, 0, 0, 0.35f); GUI.DrawTexture(bar, tWhite);
                 GUI.color = cd >= 1f ? Skins.H("FFEE58") : new Color(1, 1, 1, 0.7f);
                 GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * cd, bar.height), tWhite);
                 GUI.color = Color.white;
                 Label(R(0, VH - 140, VW, 44), cd >= 1f ? "DASH READY  ·  swipe up" : "DASH", sSmall);
+                }
 
                 if (Save.Games < 3 && playTime < 7f && state == State.Playing)
                 {
                     float a = Mathf.Clamp01(7f - playTime);
                     GUI.color = new Color(1, 1, 1, a);
-                    Label(R(30, VH - 360, VW - 60, 180), "Drag left / right to steer\nQuick swipe = sharp turn\nEat apples, catch butterflies!", sText);
+                    Label(R(30, VH - 420, VW - 60, 180), Save.Joystick ? "Drag anywhere: the snake goes that way\nTap DASH for a burst of speed\nEat apples, catch butterflies!" : "Drag left / right to steer\nQuick swipe = sharp turn\nEat apples, catch butterflies!", sText);
                     GUI.color = Color.white;
                 }
             }
