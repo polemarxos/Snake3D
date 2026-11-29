@@ -642,7 +642,7 @@ namespace Snake3D
             // bigger snakes (Devour) see further: pull the camera back and push the fog out
             // Devour starts mouse-sized: the camera comes right down to the grass (and near clip shrinks with it)
             bool dev = devActive && IsDevour;
-            float zs = dev ? Mathf.Pow(Mathf.Max(0.05f, cs.size), 0.85f) : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
+            float zs = dev ? Mathf.Pow(Mathf.Max(0.05f, cs.size), 0.85f) * DevZoomMul : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
             if (dev)
             {
                 RenderSettings.fogStartDistance = 25f + 40f * zs;

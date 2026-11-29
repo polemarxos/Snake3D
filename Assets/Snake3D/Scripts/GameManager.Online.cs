@@ -1168,6 +1168,7 @@ namespace Snake3D
             }
 
             if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); onlineMenuOpen = !onlineMenuOpen; }
+            if (roomMode == 4) { DevourHudExtras(allSnakes); if (snake.alive) Label(R(20, 158, VW - 40, 36), "Next: " + NextUnlock(snake.size), new GUIStyle(sSmall) { fontSize = F(22) }, Skins.H("FFF59D")); }
 
             if (!snake.alive && members.TryGetValue(myPid, out var me) && me.respawnAt > 0)
             {

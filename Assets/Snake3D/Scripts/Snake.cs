@@ -12,6 +12,7 @@ namespace Snake3D
         public const float Spacing = 0.4f;
         public const float SegR = 0.4f;
         public const float TurnRate = 3.1f; // rad/s at full steer
+        public float turnMul = 1f;        // Devour: small snakes turn sharper, giants wider
 
         public World world;
         public float heading;
@@ -196,7 +197,7 @@ namespace Snake3D
                 float s = Mathf.Sign(flick), d = Mathf.Min(Mathf.Abs(flick), TurnRate * 1.35f * dt);
                 heading += s * d; flick -= s * d;
             }
-            heading += Mathf.Clamp(steer, -1f, 1f) * TurnRate * dt;
+            heading += Mathf.Clamp(steer, -1f, 1f) * TurnRate * turnMul * dt;
 
             Vector3 dir = MathX.Dir(heading);
             Vector3 next = pos + dir * CurrentSpeed * dt;

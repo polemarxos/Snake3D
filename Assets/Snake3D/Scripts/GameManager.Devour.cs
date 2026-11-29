@@ -133,7 +133,7 @@ namespace Snake3D
         void ClearDevour()
         {
             devActive = false;
-            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear();
+            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null;
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
@@ -222,6 +222,31 @@ namespace Snake3D
             edibles.Remove(e);
             if (e.d.move != 0) movers.Remove(e);
             else if (grid.TryGetValue(e.cell, out var l)) l.Remove(e);
+            regrow.Add(new KeyValuePair<float, Edible>(devT + RegrowTime, e));
+        }
+
+        // ---------------- food grows back ----------------
+        const float RegrowTime = 90f;
+        readonly List<KeyValuePair<float, Edible>> regrow = new List<KeyValuePair<float, Edible>>();
+
+        /// <summary>Eaten animals, cars and buildings come back in the same place after ~90 s (later if a snake is right on top).</summary>
+        void RegrowTick()
+        {
+            for (int i = regrow.Count - 1; i >= 0; i--)
+            {
+                if (regrow[i].Key > devT) continue;
+                var e = regrow[i].Value;
+                regrow.RemoveAt(i);
+                if (edById.ContainsKey(e.id)) continue;
+                bool blocked = false;
+                if (devAll != null)
+                    foreach (var s in devAll)
+                        if (s != null && s.alive && (s.HeadXZ - e.p).magnitude < e.d.rad + HeadR(s) + 1f) { blocked = true; break; }
+                if (blocked) { regrow.Add(new KeyValuePair<float, Edible>(devT + 5f, e)); continue; }
+                devEaten.Remove(e.id);
+                AddEdible(e);
+                if (e.d.s >= 0.5f) world.Puff(new Vector3(e.p.x, 0.2f * e.d.s, e.p.y), Skins.H("C5E1A5"), 0.25f * e.d.s, 0.3f * e.d.s, 0.6f, 0.3f);
+            }
         }
 
         // ---------------- streamed critters ----------------
@@ -393,9 +418,26 @@ namespace Snake3D
         }
 
         // ---------------- growth / eating ----------------
+        List<Snake> devAll;  // the snakes in the current round (solo or online), for catch-up growth and the leader
+
+        Snake DevLeader()
+        {
+            Snake best = null;
+            if (devAll != null) foreach (var o in devAll) if (o != null && o.alive && (best == null || o.size > best.size)) best = o;
+            return best;
+        }
+
+        /// <summary>Catch-up: the smaller you are next to the biggest snake, the more a bite grows you (up to 2x); the leader grows a bit slower.</summary>
+        float CatchUp(Snake s)
+        {
+            var lead = DevLeader();
+            if (lead == null || lead == s) return devAll != null && devAll.Count > 1 ? 0.85f : 1f;
+            return Mathf.Clamp(Mathf.Sqrt(lead.size / Mathf.Max(0.05f, s.size)), 1f, 2f);
+        }
+
         void GrowBy(Snake s, float eaten)
         {
-            s.size = Mathf.Sqrt(s.size * s.size + GrowK * eaten * eaten) + 0.01f * eaten;
+            s.size = Mathf.Sqrt(s.size * s.size + GrowK * CatchUp(s) * eaten * eaten) + 0.01f * eaten;
             float acc = (segAcc.TryGetValue(s, out var a) ? a : 0f) + Mathf.Clamp01(eaten / s.size) * 1.2f;
             int add = Mathf.FloorToInt(acc);
             segAcc[s] = acc - add;
@@ -404,7 +446,12 @@ namespace Snake3D
         }
 
         static float HeadR(Snake s) => 0.38f * s.size;
-        static float DevSpeed(float size) => 0.5f + 2.2f * Mathf.Pow(size, 0.6f);
+        /// <summary>Heavy giants: speed grows much slower than size, so smaller snakes can keep up and dodge.</summary>
+        static float DevSpeed(float size) => 0.6f + 2.3f * Mathf.Pow(size, 0.4f);
+        static float DevTurn(float size) => Mathf.Clamp(Mathf.Pow(0.5f / size, 0.2f), 0.55f, 1.3f);
+        static readonly float[] ZoomSteps = { 1.5f, 2.2f, 3.2f };
+        static readonly string[] ZoomNames = { "NEAR", "FAR", "MAX" };
+        float DevZoomMul => ZoomSteps[Save.DevZoom];
 
         /// <summary>Collects things that might touch a point: static objects (grid), movers and critters.</summary>
         void Near(Vector2 h, float r)
@@ -548,7 +595,7 @@ namespace Snake3D
             s.Build(world, skin, new Vector3(p.x, 0, p.y), heading, 10);
             s.id = id; s.displayName = name; s.skinIndex = skinIndex;
             s.ghost = true;      // no self-crash, walls bounce
-            s.speed = DevSpeed(size);
+            s.speed = DevSpeed(size); s.turnMul = DevTurn(size);
             s.protect = DevProtect;
             soloSnakes.Add(s);
             return s;
@@ -558,6 +605,8 @@ namespace Snake3D
         {
             devT += dt; devLeft -= dt; playTime += dt;
             bounceCd -= dt;
+            devAll = soloSnakes;
+            RegrowTick();
             StreamCritters(soloSnakes);
             MoveEdibles();
             foreach (var s in new List<Snake>(soloSnakes))
@@ -569,7 +618,7 @@ namespace Snake3D
                     continue;
                 }
                 if (s == snake) ReadControls(dt); else DevBotSteer(s, soloSnakes);
-                s.speed = DevSpeed(s.size);
+                s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
                 var e = DevourContacts(s);
                 if (e != null) DevEat(s, e);
@@ -599,8 +648,17 @@ namespace Snake3D
             Run.maxDevSize = Mathf.Max(Run.maxDevSize, s.size);
         }
 
+        /// <summary>Swallowing the biggest snake pays a bounty: an extra helping of growth.</summary>
+        bool LeaderBounty(Snake eater, Snake victim)
+        {
+            if (DevLeader() != victim) return false;
+            GrowBy(eater, victim.size * 0.7f);
+            return true;
+        }
+
         void DevGulp(Snake eater, Snake victim)
         {
+            bool bounty = LeaderBounty(eater, victim);
             GrowBy(eater, victim.size);
             victim.alive = false;
             victim.ResetPop();
@@ -609,7 +667,7 @@ namespace Snake3D
             world.Burst(victim.pos + Vector3.up * 0.5f * victim.size, Color.white, 16, 4f * victim.size, 0.15f * victim.size);
             if (eater == snake)
             {
-                AddPopup(victim.pos, "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
+                AddPopup(victim.pos, bounty ? "LEADER BOUNTY!" : "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
                 Sfx.I.Play("gold", 0.7f, 0.8f);
                 Stats.Add(Stats.SnakesEaten);
             }
@@ -962,6 +1020,7 @@ namespace Snake3D
                 Label(R(24, 210 + i * 34, 330, 34), (i + 1) + ". " + s.displayName + "  " + SizeText(s.size), row, s == snake ? Skins.H("FFF59D") : Color.white);
             }
             if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
+            DevourHudExtras(soloSnakes);
             if (!snake.alive && soloRespawn.TryGetValue(snake, out float at))
                 Label(R(0, VH * 0.36f, VW, 80), "Back in " + Mathf.Max(1, Mathf.CeilToInt(at - clock)), sBig);
             var tag = new GUIStyle(sSmall) { fontSize = F(22), fontStyle = FontStyle.Bold, wordWrap = false };
@@ -971,8 +1030,42 @@ namespace Snake3D
                 Vector3 sp = cam.WorldToScreenPoint(s.pos + Vector3.up * (1.2f * s.size + 0.4f));
                 if (sp.z <= 0) continue;
                 bool danger = CanSwallow(s.size, snake.size), prey = CanSwallow(snake.size, s.size);
-                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName + " " + SizeText(s.size), tag,
+                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), (DevLeader() == s ? "#1 " : "") + s.displayName + " " + SizeText(s.size), tag,
                     danger ? Skins.H("FF8A80") : prey ? Skins.H("B9F6CA") : Color.white);
+            }
+        }
+
+        /// <summary>Devour HUD bits shared by solo and online: zoom button and red arrows toward snakes that can eat you.</summary>
+        void DevourHudExtras(List<Snake> all)
+        {
+            Rect zr = R(VW - 120, 140, 96, 70);
+            if (GUI.Button(zr, ZoomNames[Save.DevZoom], new GUIStyle(sBtn) { fontSize = F(22) })) { Sfx.I.Play("ui", 0.5f); Save.DevZoom = (Save.DevZoom + 1) % ZoomSteps.Length; }
+            if (snake == null || !snake.alive) return;
+            var arrow = new GUIStyle(sBig) { fontSize = F(54), alignment = TextAnchor.MiddleCenter };
+            Vector2 c = new Vector2(Screen.width / 2f, Screen.height / 2f);
+            float edgeX = Screen.width / 2f - 50 * ui, edgeY = Screen.height / 2f - 140 * ui;
+            foreach (var o in all)
+            {
+                if (o == null || o == snake || !o.alive || !CanSwallow(o.size, snake.size)) continue;
+                float d = (o.HeadXZ - snake.HeadXZ).magnitude;
+                if (d > 30f * o.size + 10f * snake.size) continue;
+                Vector3 sp = cam.WorldToScreenPoint(o.pos);
+                bool onScreen = sp.z > 0 && sp.x > 0 && sp.x < Screen.width && sp.y > 0 && sp.y < Screen.height;
+                if (onScreen) continue;
+                // direction on screen (behind the camera: flip)
+                Vector2 dir = new Vector2(sp.x - c.x, sp.y - c.y);
+                if (sp.z < 0) dir = -dir;
+                if (dir.sqrMagnitude < 1f) dir = Vector2.down;
+                dir.Normalize();
+                float k = Mathf.Min(edgeX / Mathf.Max(0.001f, Mathf.Abs(dir.x)), edgeY / Mathf.Max(0.001f, Mathf.Abs(dir.y)));
+                Vector2 pos = c + dir * k;
+                Vector2 gui = new Vector2(pos.x, Screen.height - pos.y);
+                float ang = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;   // 0 = up
+                var m = GUI.matrix;
+                GUIUtility.RotateAroundPivot(ang, gui);
+                float pulse = 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(Time.time * 6f));
+                Label(new Rect(gui.x - 40 * ui, gui.y - 40 * ui, 80 * ui, 80 * ui), "▲", arrow, new Color(1f, 0.32f, 0.3f, pulse));
+                GUI.matrix = m;
             }
         }
 
@@ -1010,6 +1103,8 @@ namespace Snake3D
         {
             if (playing) devT += dt;
             bounceCd -= dt;
+            devAll = allSnakes;
+            if (playing) RegrowTick();
             StreamCritters(allSnakes);
             MoveEdibles();
             foreach (var pid in new List<string>(order))
@@ -1022,7 +1117,7 @@ namespace Snake3D
                 if (!playing) continue;
                 if (m.p == myPid) { if (!onlineMenuOpen) ReadControls(dt); else s.steer = 0f; }
                 else DevBotSteer(s, allSnakes);
-                s.speed = DevSpeed(s.size);
+                s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
                 var e = DevourContacts(s);
                 if (e != null)
@@ -1042,12 +1137,13 @@ namespace Snake3D
 
         void OnlineGulp(Snake eater, Snake victim)
         {
+            bool bounty = LeaderBounty(eater, victim);
             GrowBy(eater, victim.size);
             Send(new NetMsg { k = "gulp", p = victim.id, by = eater.id });
             OnGulp(victim.id, eater.id);
             if (eater == snake)
             {
-                AddPopup(victim.pos, "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
+                AddPopup(victim.pos, bounty ? "LEADER BOUNTY!" : "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
                 Sfx.I.Play("gold", 0.7f, 0.8f);
                 Stats.Add(Stats.SnakesEaten);
             }

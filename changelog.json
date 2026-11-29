@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Devour: eaten animals, cars and buildings grow back in the same place after about 90 seconds, so giants can't strip the world bare.",
+      "Devour catch-up: the smaller you are compared with the biggest snake, the more each bite grows you (up to 2x). The leader grows a bit slower.",
+      "Devour heavy giants: big snakes are slower for their size and turn wider; small snakes turn sharper, so you can dodge.",
+      "Devour: red arrows at the screen edge point to nearby snakes that can eat you. Swallowing the current leader (#1) pays a leader bounty of extra growth.",
+      "Devour camera: further back by default, plus a NEAR / FAR / MAX zoom button under the pause button (remembered between games)."
+    ]
+  },
+  {
     "version": "1.11.0",
     "date": "2026-11-29",
     "changes": [

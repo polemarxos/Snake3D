@@ -41,6 +41,7 @@ namespace Snake3D
         public static bool Music { get => B("mus", true); set => SB("mus", value); }
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
+        public static int DevZoom { get => Mathf.Clamp(PlayerPrefs.GetInt("devzoom", 0), 0, 2); set { PlayerPrefs.SetInt("devzoom", value); PlayerPrefs.Save(); } }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
         public static bool Joystick { get => B("joystick", true); set => SB("joystick", value); }
         public static bool DayNight { get => B("daynight", true); set => SB("daynight", value); }
