@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Play online: rooms for up to 4 snakes on the Games Hub server, 3-minute matches, the best score wins. The host can fill free spots with computer snakes.",
+      "Crash into another snake's body and you're out for 3 seconds; your body turns into glowing orbs anyone can eat, and the snake you hit gets +50.",
+      "Fixed the tail sliding across corners when you turn: the whole body now follows your exact path.",
+      "Skins screen: texts no longer overlap."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-11-29",
     "changes": [

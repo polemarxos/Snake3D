@@ -23,6 +23,16 @@ namespace Snake3D
         public bool alive = true;
         public bool ghost;           // Zen: no self collision, walls deflect
 
+        // multiplayer
+        public string id = "me", displayName = "";
+        public int skinIndex, score;
+        public bool isBot, remote;
+        public List<Snake> rivals;     // other snakes to crash into (online)
+        public string killedBy;
+        public float protect;          // seconds of spawn protection (no snake-vs-snake crashes)
+        Vector3 netPos;
+        float netH, netSpeed = 5.5f, netT;
+
         public Vector2 HeadXZ => new Vector2(pos.x, pos.z);
         public int Length => segs.Count + 1;
 
@@ -90,10 +100,10 @@ namespace Snake3D
             segPos.Add(go.transform.position);
         }
 
-        public void Grow(int n)
+        public void Grow(int n, bool bulge = true)
         {
             for (int i = 0; i < n; i++) AddSeg();
-            bulges.Add(0f);
+            if (bulge) bulges.Add(0f);
         }
 
         public void Boost()
@@ -110,7 +120,7 @@ namespace Snake3D
         {
             time += dt;
             if (!alive) return false;
-            boostT -= dt; boostCD -= dt;
+            boostT -= dt; boostCD -= dt; protect -= dt;
 
             if (Mathf.Abs(flick) > 0.0001f)
             {
@@ -137,14 +147,70 @@ namespace Snake3D
                 else crashed = true;
             }
             if (!ghost && BitesSelf(n2)) crashed = true;
+            if (!crashed && rivals != null && protect <= 0f)
+            {
+                foreach (var r in rivals)
+                {
+                    if (r == null || r == this || !r.alive || r.protect > 0f) continue;
+                    if ((r.HeadXZ - n2).sqrMagnitude < 0.55f || r.NearBody(n2, 0.62f, 0)) { crashed = true; killedBy = r.id; break; }
+                }
+            }
 
             if (crashed) { alive = false; return false; }
 
             pos = next;
-            if ((path[path.Count - 1] - pos).sqrMagnitude > 0.01f) path.Add(pos);
-            else path[path.Count - 1] = pos;
+            AddPathPoint();
             Layout(dt);
             return true;
+        }
+
+        /// <summary>
+        /// The last path point always follows the head; once the head is 0.1 past the point before it,
+        /// that position is kept for good. (Comparing with the moving last point never committed a new
+        /// point at normal speed, so the body cut straight across corners and the tail glided.)
+        /// </summary>
+        void AddPathPoint()
+        {
+            int n = path.Count;
+            if (n < 2 || (path[n - 2] - pos).sqrMagnitude > 0.01f) path.Add(pos);
+            else path[n - 1] = pos;
+        }
+
+        // ---------------- network-driven snakes ----------------
+        public void NetState(Vector3 p, float h, float spd, int len, bool boost)
+        {
+            netPos = p; netH = h; netSpeed = spd; netT = 0f;
+            boostT = boost ? 0.2f : 0f;
+            int want = len - Length;
+            if (want > 0) Grow(want, false);
+        }
+
+        public void InitNet(Vector3 p, float h)
+        {
+            netPos = p; netH = h; netT = 0f;
+        }
+
+        /// <summary>Dead reckoning toward the last received head state; the body follows the head's path.</summary>
+        public void StepRemote(float dt)
+        {
+            time += dt;
+            if (!alive) return;
+            netT += dt; protect -= dt;
+            heading = Mathf.LerpAngle(heading * Mathf.Rad2Deg, netH * Mathf.Rad2Deg, MathX.Damp(12f, dt)) * Mathf.Deg2Rad;
+            Vector3 predicted = netPos + MathX.Dir(netH) * netSpeed * Mathf.Min(netT, 0.4f);
+            Vector3 moved = pos + MathX.Dir(heading) * netSpeed * Mathf.Min(1f, netT < 0.6f ? 1f : 0f) * dt;
+            pos = Vector3.Lerp(moved, predicted, MathX.Damp(7f, dt));
+            if ((pos - predicted).sqrMagnitude > 16f) pos = predicted;
+            pos.y = 0f;
+            AddPathPoint();
+            Layout(dt);
+        }
+
+        public float Speed => CurrentSpeed;
+
+        public void SetVisible(bool v)
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = v;
         }
 
         void Deflect(Vector2 normal)
@@ -251,8 +317,9 @@ namespace Snake3D
 
         public void Recolor(float t)
         {
-            world.Tint(headR, skin.Seg(0, t) * 1.05f);
-            for (int i = 0; i < segR.Count; i++) world.Tint(segR[i], skin.Seg(i + 1, t));
+            float em = protect > 0f && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : 0f;
+            world.Tint(headR, skin.Seg(0, t) * 1.05f, em);
+            for (int i = 0; i < segR.Count; i++) world.Tint(segR[i], skin.Seg(i + 1, t), em);
         }
 
         // ---------------- death ----------------

@@ -7,6 +7,7 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 ## Features
 - **Smooth 3D steering** with a chase camera (or top-down, in Settings). The body follows the exact path of the head, so it traces every curve.
 - **Classic mode**: gets faster with every apple. **Zen mode**: no crashing, walls and trees just bounce you off.
+- **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.
 - **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
 - **Combo**: eat within 3 seconds of the last snack for up to x5 points.
 - **Dash**: a quick burst of speed with a cooldown.
@@ -39,6 +40,8 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 ```
 Assets/Snake3D/Scripts/
   GameManager.cs  states, touch controls, camera, scoring, all screens (IMGUI)
+  GameManager.Online.cs  online rooms, host-run food/bots/clock, net snakes, online screens
+  Mqtt.cs         tiny MQTT 3.1.1 client (TCP 1884 on the Games Hub server)
   Snake.cs        movement, path-following body, collisions, death animation
   World.cs        meadow scenery, obstacle layouts, food, butterflies, particles
   MeshKit.cs      low-poly mesh builder (icospheres, cones, trees, rocks, apples...)

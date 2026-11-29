@@ -20,7 +20,7 @@ namespace Snake3D
         }
     }
 
-    public enum Mode { Classic = 0, Zen = 1 }
+    public enum Mode { Classic = 0, Zen = 1, Online = 2 }
 
     public static class Save
     {
@@ -42,12 +42,22 @@ namespace Snake3D
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
+        public static string PlayerName
+        {
+            get
+            {
+                string n = PlayerPrefs.GetString("pname", "");
+                if (string.IsNullOrEmpty(n)) { n = "Snake" + UnityEngine.Random.Range(100, 1000); PlayerPrefs.SetString("pname", n); PlayerPrefs.Save(); }
+                return n;
+            }
+            set { PlayerPrefs.SetString("pname", value); PlayerPrefs.Save(); }
+        }
         public static int Skin { get => PlayerPrefs.GetInt("skin", 0); set { PlayerPrefs.SetInt("skin", value); PlayerPrefs.Save(); } }
         public static int Games { get => PlayerPrefs.GetInt("games", 0); set { PlayerPrefs.SetInt("games", value); PlayerPrefs.Save(); } }
         public static int TotalApples { get => PlayerPrefs.GetInt("apples", 0); set { PlayerPrefs.SetInt("apples", value); PlayerPrefs.Save(); } }
 
         /// <summary>Skins unlock from the best score in either mode.</summary>
-        public static int BestAny => Mathf.Max(Best(Mode.Classic), Best(Mode.Zen));
+        public static int BestAny => Mathf.Max(Best(Mode.Online), Mathf.Max(Best(Mode.Classic), Best(Mode.Zen)));
     }
 
     public class Skin

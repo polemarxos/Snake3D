@@ -10,10 +10,11 @@ namespace Snake3D
         public Obstacle(Vector2 p, float r) { this.p = p; this.r = r; }
     }
 
-    public enum FoodKind { Apple, Golden }
+    public enum FoodKind { Apple, Golden, Orb }
 
     public class Food
     {
+        public int id;
         public FoodKind kind;
         public Transform t;
         public Vector3 pos;
@@ -49,7 +50,8 @@ namespace Snake3D
 
         Transform layoutRoot, cloudRoot;
         readonly List<Transform> clouds = new List<Transform>();
-        Mesh appleMesh, goldMesh, bitMesh, wingMesh, bodyMesh;
+        Mesh appleMesh, goldMesh, bitMesh, wingMesh, bodyMesh, orbMesh;
+        int nextFoodId = 1;
         readonly List<Bit> bits = new List<Bit>();
         MaterialPropertyBlock mpb;
         System.Random rng = new System.Random(7);
@@ -65,6 +67,7 @@ namespace Snake3D
             var mb = new MB(); Kit.Apple(mb, Matrix4x4.identity, false); appleMesh = mb.Build("apple");
             mb = new MB(); Kit.Apple(mb, Matrix4x4.identity, true); goldMesh = mb.Build("golden");
             bitMesh = Kit.Sphere(0, 0.2f, 3, 0.15f);
+            orbMesh = Kit.Sphere(1, 0.05f, 21, 0.1f);
 
             mb = new MB();
             mb.Tri(Matrix4x4.identity, Vector3.zero, new Vector3(0.38f, 0, 0.18f), new Vector3(0.3f, 0, -0.12f), Color.white, Vector3.up);
@@ -328,27 +331,62 @@ namespace Snake3D
 
         public Food SpawnFood(FoodKind kind, Snake avoid, float now)
         {
+            return SpawnFood(kind, avoid == null ? null : new List<Snake> { avoid }, now);
+        }
+
+        /// <summary>Random free spot: away from obstacles, snakes' heads and bodies, and other food.</summary>
+        public Vector2 FreeSpot(IList<Snake> avoid, float headGap = 4f)
+        {
             Vector2 p = Vector2.zero;
             for (int tries = 0; tries < 80; tries++)
             {
                 float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * (R - 2.5f);
                 p = new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr);
                 if (HitObstacle(p, 1.3f) >= 0) continue;
-                if (avoid != null && (avoid.HeadXZ - p).magnitude < 4f) continue;
-                if (avoid != null && avoid.Touches(p, 0.9f)) continue;
-                bool close = false;
-                foreach (var f in foods) if ((MathX.XZ(f.pos) - p).magnitude < 3f) close = true;
-                if (close) continue;
+                bool bad = false;
+                if (avoid != null)
+                    foreach (var s in avoid)
+                    {
+                        if (s == null || !s.alive) continue;
+                        if ((s.HeadXZ - p).magnitude < headGap || s.Touches(p, 0.9f)) { bad = true; break; }
+                    }
+                if (bad) continue;
+                foreach (var f in foods) if ((MathX.XZ(f.pos) - p).magnitude < 3f) { bad = true; break; }
+                if (bad) continue;
                 break;
             }
-            var go = MakeObj(kind == FoodKind.Golden ? "Golden" : "Apple", kind == FoodKind.Golden ? goldMesh : appleMesh, layoutRoot != null ? layoutRoot : transform);
-            var food = new Food { kind = kind, t = go.transform, pos = new Vector3(p.x, 0.45f, p.y), born = now, life = kind == FoodKind.Golden ? 9f : 0f, phase = Rand(0, 6f) };
+            return p;
+        }
+
+        public Food SpawnFood(FoodKind kind, IList<Snake> avoid, float now)
+        {
+            Vector2 p = FreeSpot(avoid);
+            return SpawnFoodAt(kind, nextFoodId++, p, now, Color.white);
+        }
+
+        /// <summary>Creates a food item with a known id (online: the host decides ids and places).</summary>
+        public Food SpawnFoodAt(FoodKind kind, int id, Vector2 p, float now, Color orbColor)
+        {
+            if (id >= nextFoodId) nextFoodId = id + 1;
+            Mesh mesh = kind == FoodKind.Golden ? goldMesh : kind == FoodKind.Orb ? orbMesh : appleMesh;
+            var go = MakeObj(kind.ToString(), mesh, layoutRoot != null ? layoutRoot : transform);
+            float y = kind == FoodKind.Orb ? 0.3f : 0.45f;
+            var food = new Food { id = id, kind = kind, t = go.transform, pos = new Vector3(p.x, y, p.y), born = now, life = kind == FoodKind.Golden ? 9f : kind == FoodKind.Orb ? 25f : 0f, phase = Rand(0, 6f) };
             go.transform.position = food.pos;
             if (kind == FoodKind.Golden) Tint(go.GetComponent<Renderer>(), Color.white, 0.35f);
+            if (kind == FoodKind.Orb) { Tint(go.GetComponent<Renderer>(), orbColor, 0.5f); go.transform.localScale = Vector3.one * 0.3f; }
             foods.Add(food);
-            Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f, 0.12f);
+            if (kind != FoodKind.Orb) Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f, 0.12f);
             return food;
         }
+
+        public Food FoodById(int id)
+        {
+            foreach (var f in foods) if (f.id == id) return f;
+            return null;
+        }
+
+        public int NewFoodId() => nextFoodId++;
 
         public void RemoveFood(Food f)
         {
@@ -433,6 +471,7 @@ namespace Snake3D
                 float pop = Mathf.Clamp01(age * 4f);
                 float s = pop < 1 ? Mathf.Sin(pop * Mathf.PI * 0.5f) * 1.15f : 1f;
                 if (f.kind == FoodKind.Golden) s *= 1.15f;
+                if (f.kind == FoodKind.Orb) s *= 0.3f;
                 f.t.localScale = Vector3.one * s;
                 f.t.position = f.pos + Vector3.up * (Mathf.Sin(now * 2.5f + f.phase) * 0.12f);
                 f.t.rotation = Quaternion.Euler(0, now * 60f + f.phase * 50f, 0);
@@ -440,7 +479,7 @@ namespace Snake3D
                 {
                     float left = f.life - age;
                     if (left < 2.5f) f.t.gameObject.SetActive(Mathf.Repeat(left, 0.3f) > 0.12f);
-                    if (left <= 0) { Burst(f.pos, Skins.H("FFE082"), 8, 2.5f, 0.1f); RemoveFood(f); }
+                    if (left <= 0) { if (f.kind == FoodKind.Golden) Burst(f.pos, Skins.H("FFE082"), 8, 2.5f, 0.1f); RemoveFood(f); }
                 }
             }
 

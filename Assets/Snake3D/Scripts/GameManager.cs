@@ -4,11 +4,11 @@ using UnityEngine;
 namespace Snake3D
 {
     /// <summary>States, touch controls, camera, scoring and every screen (IMGUI, no assets).</summary>
-    public class GameManager : MonoBehaviour
+    public partial class GameManager : MonoBehaviour
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby }
         State state;
         Mode mode;
 
@@ -58,6 +58,7 @@ namespace Snake3D
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform, false);
 
             StartAttract();
+            CheckHubJoin();
         }
 
         void SetupCamera()
@@ -119,7 +120,7 @@ namespace Snake3D
 
         void OnApplicationPause(bool paused)
         {
-            if (paused && (state == State.Playing || state == State.Ready)) state = State.Paused;
+            if (paused && mode != Mode.Online && (state == State.Playing || state == State.Ready)) state = State.Paused;
         }
 
         // ---------------- flow ----------------
@@ -138,6 +139,7 @@ namespace Snake3D
         void StartAttract()
         {
             state = State.Title;
+            mode = Mode.Classic;
             world.NewLayout(Random.Range(0, 1 << 20));
             SpawnSnake(16, true);
             for (int i = 0; i < 4; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
@@ -189,6 +191,8 @@ namespace Snake3D
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (BackPressed()) OnBack();
+            NetPump();
+            LobbyTick();
 
             if (state != State.Paused) clock += dt;
 
@@ -197,6 +201,8 @@ namespace Snake3D
                 case State.Title:
                 case State.Skins:
                 case State.Settings:
+                case State.OnlineMenu:
+                case State.Lobby:
                     TickAttract(dt);
                     break;
 
@@ -205,10 +211,12 @@ namespace Snake3D
                     int count = Mathf.CeilToInt(readyT / 0.6f);
                     if (count != lastCount && count > 0) { lastCount = count; Sfx.I.Play("tick", 0.6f); }
                     if (readyT <= 0f) { state = State.Playing; Sfx.I.Play("go", 0.7f); AddPopup(snake.pos + Vector3.up, "GO!", Skins.H("FFFFFF"), 1.4f); }
+                    if (mode == Mode.Online) OnlineTick(dt);
                     break;
 
                 case State.Playing:
                     playTime += dt;
+                    if (mode == Mode.Online) { OnlineTick(dt); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
                     ReadControls(dt);
                     if (!snake.Step(dt)) { Die(); break; }
                     CheckEating();
@@ -232,6 +240,7 @@ namespace Snake3D
             {
                 world.Tick(dt, clock, state == State.Playing);
                 if (snake != null) snake.Recolor(clock);
+                foreach (var s in allSnakes) if (s != null && s != snake) s.Recolor(clock);
                 for (int i = popups.Count - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 1.1f) popups.RemoveAt(i); }
                 comboPulse = Mathf.Max(0, comboPulse - dt * 2.5f);
             }
@@ -374,10 +383,17 @@ namespace Snake3D
         {
             switch (state)
             {
-                case State.Playing: case State.Ready: state = State.Paused; break;
+                case State.Playing: case State.Ready:
+                    if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
+                    break;
                 case State.Paused: state = State.Playing; break;
                 case State.Skins: case State.Settings: state = State.Title; break;
-                case State.Over: StartAttract(); break;
+                case State.OnlineMenu: mq?.Close(); mq = null; state = State.Title; break;
+                case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
+                case State.Over:
+                    if (mode == Mode.Online) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
+                    else StartAttract();
+                    break;
                 case State.Title: Application.Quit(); break;
             }
         }
@@ -464,13 +480,13 @@ namespace Snake3D
             if (snake == null) return;
             Vector3 head = snake.pos;
             Vector3 target, look;
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
                 orbitA += dt * 0.12f;
                 Vector3 center = (state == State.Dying || state == State.Over) ? deathPoint : head;
-                float dist = state == State.Title || state == State.Skins || state == State.Settings ? 15f : 11f;
+                float dist = state == State.Dying || state == State.Over ? 11f : 15f;
                 target = center + new Vector3(Mathf.Sin(orbitA), 0, Mathf.Cos(orbitA)) * dist + Vector3.up * (dist * 0.65f);
                 look = center + Vector3.up * 0.5f;
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.6f);
@@ -508,7 +524,7 @@ namespace Snake3D
         float ui = 1f;
         float VW => Screen.width / ui;
         float VH => Screen.height / ui;
-        GUIStyle sHuge, sBig, sMid, sText, sSmall, sBtn, sBtnSel, sBtnOff, sPanel;
+        GUIStyle sHuge, sBig, sMid, sText, sSmall, sBtn, sBtnSel, sBtnOff, sPanel, sBtnSmall, sBtnSmallOff;
         Texture2D tWhite, tPanel, tBtn, tBtnHover, tBtnSel, tBtnOff, tDim;
         float stylesFor = -1f;
 
@@ -566,6 +582,8 @@ namespace Snake3D
             sBtnSel.normal.background = sBtnSel.hover.background = sBtnSel.focused.background = tBtnSel;
             sBtnOff = new GUIStyle(sBtn);
             sBtnOff.normal.background = sBtnOff.hover.background = sBtnOff.active.background = sBtnOff.focused.background = tBtnOff;
+            sBtnSmall = new GUIStyle(sBtn) { fontSize = F(26), wordWrap = false };
+            sBtnSmallOff = new GUIStyle(sBtnOff) { fontSize = F(24), wordWrap = false };
         }
 
         void Label(Rect r, string s, GUIStyle st, Color? col = null)
@@ -604,9 +622,18 @@ namespace Snake3D
                 case State.Playing: DrawHud(); break;
                 case State.Paused: DrawHud(); DrawPaused(); break;
                 case State.Dying: DrawHud(); break;
-                case State.Over: DrawOver(); break;
+                case State.Over: if (mode == Mode.Online) DrawOnlineOver(); else DrawOver(); break;
+                case State.OnlineMenu: DrawOnlineMenu(); break;
+                case State.Lobby: DrawLobby(); break;
             }
             DrawPopups();
+            if (!string.IsNullOrEmpty(netNote) && Time.unscaledTime < netNoteUntil)
+            {
+                var ns = new GUIStyle(sText) { fontSize = F(28), fontStyle = FontStyle.Bold };
+                Rect nr = R(40, VH - 250, VW - 80, 70);
+                GUI.color = new Color(0, 0, 0, 0.45f); GUI.DrawTexture(nr, tWhite); GUI.color = Color.white;
+                Label(nr, netNote, ns);
+            }
         }
 
         void DrawTitle()
@@ -616,16 +643,19 @@ namespace Snake3D
             Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
             Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);
 
-            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>   ·   Zen <b>" + Save.Best(Mode.Zen) + "</b>";
+            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Zen <b>" + Save.Best(Mode.Zen) + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>";
             Label(R(0, VH * 0.09f + 300, VW, 50), best, sSmall, Skins.H("FFFFFF"));
 
-            float bw = 460, bh = 108, y = VH - 600;
+            float bw = 460, bh = 96, y = VH - 650;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY CLASSIC")) StartGame(Mode.Classic);
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Gets faster. Don't crash.", sSmall);
-            y += bh + 60;
+            y += bh + 52;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ZEN")) StartGame(Mode.Zen);
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "No crashing. Just grow.", sSmall);
-            y += bh + 70;
+            y += bh + 52;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ONLINE", sBtnSel)) EnterOnline();
+            Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Up to 4 snakes · add bots", sSmall);
+            y += bh + 60;
             if (Btn(R(cx - bw / 2, y, bw / 2 - 10, 96), "SKINS")) state = State.Skins;
             if (Btn(R(cx + 10, y, bw / 2 - 10, 96), "SETTINGS")) state = State.Settings;
         }
@@ -638,31 +668,32 @@ namespace Snake3D
             Label(R(0, top - 100, VW, 90), "SKINS", sBig);
             float rowH = 118;
             Panel(R(px, top, pw, rowH * Skins.All.Length + 30));
-            var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold };
-            var darkSmall = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft };
+            var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+            var darkSmall = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(22), wordWrap = false, clipping = TextClipping.Clip };
+            dark.normal.textColor = Skins.H("33432E");
+            darkSmall.normal.textColor = Skins.H("6A7A63");
+            float btnW = 140, textX = px + 200, textW = pw - 200 - btnW - 36;
             for (int i = 0; i < Skins.All.Length; i++)
             {
                 var s = Skins.All[i];
                 float y = top + 15 + i * rowH;
                 // colour strip preview
-                for (int k = 0; k < 9; k++)
+                for (int k = 0; k < 6; k++)
                 {
                     GUI.color = s.Seg(k + 1, clock);
-                    GUI.DrawTexture(R(px + 24 + k * 22, y + 30, 24, 46), tWhite);
+                    GUI.DrawTexture(R(px + 22 + k * 22, y + 30, 23, 46), tWhite);
                 }
                 GUI.color = s.Seg(0, clock);
-                GUI.DrawTexture(R(px + 24 + 9 * 22, y + 24, 40, 58), tWhite);
+                GUI.DrawTexture(R(px + 22 + 6 * 22, y + 24, 34, 58), tWhite);
                 GUI.color = Color.white;
 
-                dark.normal.textColor = Skins.H("33432E");
-                GUI.Label(R(px + 290, y + 10, 200, 50), s.name, dark);
-                darkSmall.normal.textColor = Skins.H("6A7A63");
-                GUI.Label(R(px + 290, y + 54, 220, 40), s.Unlocked ? "Unlocked" : "Score " + s.need + " to unlock", darkSmall);
+                GUI.Label(R(textX, y + 10, textW, 50), s.name, dark);
+                GUI.Label(R(textX, y + 56, textW, 36), s.Unlocked ? "Unlocked" : "Score " + s.need + " to unlock", darkSmall);
 
-                Rect br = R(px + pw - 150, y + 20, 128, 72);
-                if (!s.Unlocked) GUI.Box(br, "LOCKED", sBtnOff);
+                Rect br = R(px + pw - btnW - 20, y + 22, btnW, 68);
+                if (!s.Unlocked) GUI.Box(br, "LOCKED", sBtnSmallOff);
                 else if (Save.Skin == i) GUI.Box(br, "ON", sBtnSel);
-                else if (Btn(br, "USE"))
+                else if (Btn(br, "USE", sBtnSmall))
                 {
                     Save.Skin = i;
                     SpawnSnake(16, true);
@@ -692,6 +723,7 @@ namespace Snake3D
 
         void DrawHud()
         {
+            if (mode == Mode.Online) { DrawOnlineHud(); return; }
             Label(R(0, 34, VW, 100), score.ToString(), sBig);
             Label(R(0, 122, VW, 40), "BEST " + Mathf.Max(Save.Best(mode), score), sSmall, Skins.H("FFF59D"));
 
