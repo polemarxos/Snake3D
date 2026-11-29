@@ -519,6 +519,7 @@ namespace Snake3D
         void RunProgress(bool now = false)
         {
             if (snake != null) Run.maxLen = Mathf.Max(Run.maxLen, snake.Length);
+            if (mode == Mode.Classic) Run.apples = Mathf.Max(Run.apples, apples);
             Run.score = Mathf.Max(Run.score, score);
             if (dailyRun && mode == Mode.Classic && !Daily.DoneToday && snake != null && snake.alive &&
                 Daily.Progress(score, apples, snake.Length, Run.butterflies, Run.classicTime) >= Daily.Target)
@@ -576,7 +577,7 @@ namespace Snake3D
 
         /// <summary>
         /// Drag left/right = smooth steering (further = sharper).
-        /// A quick swipe left/right = a crisp 90 degree turn. A quick swipe up = dash.
+        /// A quick swipe left/right = a crisp 90 degree turn. 
         /// </summary>
         void ReadControls(float dt)
         {
@@ -609,8 +610,7 @@ namespace Snake3D
                 Vector2 d = tLast - tStart;
                 if (!ignoreTouch && dur < 0.3f)
                 {
-                    if (d.y > Screen.height * 0.05f && d.y > Mathf.Abs(d.x) * 1.2f) DoBoost();
-                    else if (Mathf.Abs(d.x) > Screen.width * 0.07f)
+                    if (Mathf.Abs(d.x) > Screen.width * 0.07f)
                     {
                         float sign = Mathf.Sign(d.x);
                         float left = Mathf.PI * 0.5f - gestureTurn * sign;
@@ -623,20 +623,11 @@ namespace Snake3D
             float kb = 0f;
             if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb -= 1f;
             if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) kb += 1f;
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) DoBoost();
 
             snake.steer = Mathf.Clamp(touchSteer + kb, -1f, 1f);
             if (touching) gestureTurn += snake.steer * Snake.TurnRate * dt;
         }
 
-        void DoBoost()
-        {
-            if (snake.boostCD > 0f) return;
-            snake.Boost();
-            Stats.Add(Stats.Dashes);
-            Sfx.I.Play("dash", 0.6f);
-            world.Burst(snake.pos, Skins.H("E8F5E9"), 8, 2f, 0.1f);
-        }
 
         // ---------------- camera ----------------
         void UpdateCamera(float dt)
@@ -1040,7 +1031,7 @@ namespace Snake3D
             if (Btn(R(cx - bw / 2, y, bw, bh), "Day & night: " + (Save.DayNight ? "ON" : "OFF"), Save.DayNight ? sBtn : sBtnOff)) { Save.DayNight = !Save.DayNight; ApplyDayNight(dayPhase); }
             y += gap;
             Label(R(40, y, VW - 80, 110),
-                (Save.Joystick ? "Joystick: drag anywhere, the snake goes that way · DASH button" : "Swipe: drag left/right to steer · quick swipe = 90° turn · swipe up = dash") + "\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
+                (Save.Joystick ? "Joystick: drag anywhere, the snake goes that way" : "Swipe: drag left/right to steer · quick swipe = 90° turn") + "\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
             if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
         }
 
@@ -1075,22 +1066,12 @@ namespace Snake3D
             {
                 if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
 
-                // dash indicator (swipe mode; joystick mode has a DASH button)
-                float cd = Mathf.Clamp01(1f - snake.boostCD / 3.5f);
-                if (!Save.Joystick) {
-                Rect bar = R(VW / 2 - 120, VH - 90, 240, 22);
-                GUI.color = new Color(0, 0, 0, 0.35f); GUI.DrawTexture(bar, tWhite);
-                GUI.color = cd >= 1f ? Skins.H("FFEE58") : new Color(1, 1, 1, 0.7f);
-                GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * cd, bar.height), tWhite);
-                GUI.color = Color.white;
-                Label(R(0, VH - 140, VW, 44), cd >= 1f ? "DASH READY  ·  swipe up" : "DASH", sSmall);
-                }
 
                 if (Save.Games < 3 && playTime < 7f && state == State.Playing)
                 {
                     float a = Mathf.Clamp01(7f - playTime);
                     GUI.color = new Color(1, 1, 1, a);
-                    Label(R(30, VH - 420, VW - 60, 180), Save.Joystick ? "Drag anywhere: the snake goes that way\nTap DASH for a burst of speed\nEat apples, catch butterflies!" : "Drag left / right to steer\nQuick swipe = sharp turn\nEat apples, catch butterflies!", sText);
+                    Label(R(30, VH - 420, VW - 60, 180), Save.Joystick ? "Drag anywhere: the snake goes that way\nEat apples, catch butterflies!" : "Drag left / right to steer\nQuick swipe = sharp turn\nEat apples, catch butterflies!", sText);
                     GUI.color = Color.white;
                 }
             }

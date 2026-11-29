@@ -23,12 +23,12 @@ namespace Snake3D
     /// <summary>What happened in the current game (achievement checks read these).</summary>
     public static class Run
     {
-        public static int score, maxLen, maxCombo, butterflies;
+        public static int score, maxLen, maxCombo, butterflies, apples;
         public static float classicTime;
         public static bool online, onlineFinished, onlineWon, crashedOnline;
         public static void Reset(bool isOnline)
         {
-            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f; butterflies = 0;
+            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f; butterflies = 0; apples = 0;
             online = isOnline; onlineFinished = onlineWon = crashedOnline = false;
         }
     }
@@ -63,7 +63,7 @@ namespace Snake3D
             new AchDef("s100", "Century", "Score 100 in one game", () => Run.score >= 100),
             new AchDef("s500", "High Roller", "Score 500 in one game", () => Run.score >= 500),
             new AchDef("s1000", "Legend", "Score 1,000 in one game", () => Run.score >= 1000),
-            new AchDef("dash50", "Speed Demon", "Dash 50 times", () => Stats.Get(Stats.Dashes) >= 50, () => Stats.Get(Stats.Dashes), 50),
+            new AchDef("dash50", "Speed Demon", "Eat 40 apples in one Classic game", () => Run.apples >= 40),
             new AchDef("marathon", "Marathon", "Last 3 minutes in Classic", () => Run.classicTime >= 180f),
             new AchDef("odebut", "Online Debut", "Finish an online match", () => Stats.Get(Stats.OnlineGames) >= 1),
             new AchDef("champ", "Champion", "Win an online match", () => Stats.Get(Stats.OnlineWins) >= 1),

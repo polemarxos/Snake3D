@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Dash removed: no DASH button or swipe-up. Your speed now comes only from how many apples you've eaten.",
+      "The Speed Demon award (Propeller Cap) is now earned by eating 40 apples in one Classic game."
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-11-29",
     "changes": [
