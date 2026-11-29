@@ -67,14 +67,16 @@ namespace Snake3D
         void EnterOnline()
         {
             state = State.OnlineMenu;
-            if (string.IsNullOrEmpty(myPid))
-            {
-                const string a = "abcdefghjkmnpqrstuvwxyz23456789";
-                var sb = new StringBuilder();
-                for (int i = 0; i < 7; i++) sb.Append(a[UnityEngine.Random.Range(0, a.Length)]);
-                myPid = sb.ToString();
-            }
+            if (string.IsNullOrEmpty(myPid)) MakePid();
             if (mq == null || mq.state == Mqtt.St.Failed || mq.state == Mqtt.St.Idle) Connect();
+        }
+
+        void MakePid()
+        {
+            const string a = "abcdefghjkmnpqrstuvwxyz23456789";
+            var sb = new StringBuilder();
+            for (int i = 0; i < 7; i++) sb.Append(a[UnityEngine.Random.Range(0, a.Length)]);
+            myPid = sb.ToString();
         }
 
         void Connect()
@@ -95,6 +97,8 @@ namespace Snake3D
             {
                 subscribed = true;
                 mq.Subscribe(Base + "lobbies/+");
+                mq.Subscribe(Base + "lb/+");
+                lbDirty = true;
                 if (inRoom) mq.Subscribe(RoomTopic(roomId) + "#");
                 if (!string.IsNullOrEmpty(pendingJoin)) { string r = pendingJoin; pendingJoin = null; JoinRoom(r); }
             }
@@ -105,6 +109,7 @@ namespace Snake3D
                 StartAttractKeepNet(State.OnlineMenu);
             }
             mq.Tick();
+            if (lbDirty && mq.Connected && subscribed) PublishLb();
             int guard = 0;
             while (guard++ < 400 && mq.TryGet(out string topic, out string text))
             {
@@ -114,6 +119,7 @@ namespace Snake3D
 
         void Route(string topic, string text)
         {
+            if (RouteLb(topic, text)) return;
             if (topic.StartsWith(Base + "lobbies/"))
             {
                 string id = topic.Substring((Base + "lobbies/").Length);
@@ -311,6 +317,9 @@ namespace Snake3D
                     if (m.f != hostPid) return;
                     EndMatch(m.m, m.by);
                     return;
+                case "emo":
+                    if (members.ContainsKey(m.p)) ShowBubble(m.p, m.i);
+                    return;
                 case "zone":
                     if (m.f != hostPid) return;
                     SetZone(new Vector2(m.zx, m.zz));
@@ -399,6 +408,7 @@ namespace Snake3D
 
         void BeginMatch(NetMsg m, bool hostSide = false)
         {
+            bubbles.Clear(); emoteOpen = false;
             ClearMatchObjects();
             // the title-screen snake is not part of the match: remove it (it showed up as a frozen green "ghost")
             if (snake != null) { Destroy(snake.gameObject); snake = null; }
@@ -480,7 +490,7 @@ namespace Snake3D
             if (!string.IsNullOrEmpty(by) && members.TryGetValue(by, out var k))
             {
                 if (by == myPid) { score += 50; Stats.Add(Stats.Kills); AddPopup(snake.pos, "+50  " + v.n + " crashed into you!", Skins.H("FFAB40"), 1.1f); Sfx.I.Play("gold", 0.5f, 1.2f); }
-                else if (isHost && k.bot) k.score += 50;
+                else if (isHost && k.bot) { k.score += 50; BotEmote(k, 4, 0.4f); }
             }
             if (by == null || by == "") { if (victim != myPid) Note(v.n + " crashed", 2f); }
             else if (by != myPid && victim != myPid && members.ContainsKey(by)) Note(v.n + " crashed into " + members[by].n, 2.5f);
@@ -586,6 +596,7 @@ namespace Snake3D
                             m.respawnAt = roomMode == 3 ? -1f : clock + RespawnDelay;
                             Send(new NetMsg { k = "die", p = m.p, by = s.killedBy });
                             OnDeath(m.p, s.killedBy);
+                            BotEmote(m, 3, 0.35f);
                         }
                         else { ShieldFeedback(s, false); CheckEatingOnline(s, m); }
                     }
@@ -673,6 +684,7 @@ namespace Snake3D
                     var arr = RosterArray();
                     for (int i = 0; i < arr.Length; i++) arr[i].s = arr[i].p == myPid ? score : members[arr[i].p].score;
                     Send(new NetMsg { k = "end", m = arr, by = last });
+                    foreach (var bm in members.Values) BotEmote(bm, 1, 0.6f);
                     EndMatch(arr, last);
                     return;
                 }
@@ -834,6 +846,7 @@ namespace Snake3D
             Stats.Add(Stats.OnlineGames);
             if (won) Stats.Add(Stats.OnlineWins);
             AddPoints(score);
+            ScoreForRanks(score);
             Run.score = score; Run.onlineFinished = true; Run.onlineWon = won;
             Ach.Evaluate();
             Sfx.I.Play(won ? "best" : "tick", 0.7f);
@@ -1028,7 +1041,7 @@ namespace Snake3D
             {
                 if (Btn(R(cx - bw / 2, by, bw, 100), "TRY AGAIN")) Connect();
             }
-            if (Btn(R(cx - 160, VH - 150, 320, 96), "BACK")) { mq?.Close(); mq = null; state = State.Title; }
+            if (Btn(R(cx - 160, VH - 150, 320, 96), "BACK")) state = State.Title;
         }
 
         void DrawLobby()
@@ -1143,6 +1156,8 @@ namespace Snake3D
                 GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * cd, bar.height), tWhite);
                 GUI.color = Color.white;
             }
+
+            DrawEmotes();
 
             // names over the other snakes
             var tag = new GUIStyle(sSmall) { fontSize = F(22), fontStyle = FontStyle.Bold, wordWrap = false };

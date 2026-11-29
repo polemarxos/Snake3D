@@ -54,6 +54,8 @@ namespace Snake3D
             set { PlayerPrefs.SetString("pname", value); PlayerPrefs.Save(); }
         }
         public static int Skin { get => PlayerPrefs.GetInt("skin", 0); set { PlayerPrefs.SetInt("skin", value); PlayerPrefs.Save(); } }
+        /// <summary>Coins: earned from every game (score / 10), daily challenges and awards; spent in the Wardrobe.</summary>
+        public static int Coins { get => PlayerPrefs.GetInt("coins", 0); set { PlayerPrefs.SetInt("coins", Mathf.Max(0, value)); PlayerPrefs.Save(); } }
         public static int Games { get => PlayerPrefs.GetInt("games", 0); set { PlayerPrefs.SetInt("games", value); PlayerPrefs.Save(); } }
         public static int TotalApples { get => PlayerPrefs.GetInt("apples", 0); set { PlayerPrefs.SetInt("apples", value); PlayerPrefs.Save(); } }
 
@@ -68,7 +70,11 @@ namespace Snake3D
         readonly Func<int, float, Color> col;
         public Skin(string n, int need, Func<int, float, Color> c) { name = n; this.need = need; col = c; }
         public Color Seg(int i, float t) => col(i, t);
-        public bool Unlocked => Save.BestAny >= need;
+        public bool Unlocked => Owned || Save.BestAny >= need;
+        public int index;
+        public bool Owned => need == 0 || PlayerPrefs.GetInt("own_skin_" + name, 0) == 1;
+        public int Price => 100 + need / 3;
+        public void Buy() { PlayerPrefs.SetInt("own_skin_" + name, 1); PlayerPrefs.Save(); }
     }
 
     public static class Skins

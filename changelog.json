@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Coins: earn them from every game (your score ÷ 10), daily challenges (+100) and awards (+25). Spend them in the Wardrobe on any skin, hat, glasses or trail; tap twice to buy.",
+      "Ranks: online leaderboards for this week, all-time Classic and Online.",
+      "Giant snake: sometimes a huge snake with a crown slithers into Classic games. Touch its body and you're out, but cut it off so it crashes into you for +250 and a feast of food.",
+      "Online quick chat: tap SAY to show Hi!, GG, Nice!, Oops!, Haha or Watch out! over your snake.",
+      "New awards Giant Slayer and Monster Hunter, with the Dragon Horns hat and the Shadow Smoke trail."
+    ]
+  },
+  {
     "version": "1.4.2",
     "date": "2026-11-29",
     "changes": [

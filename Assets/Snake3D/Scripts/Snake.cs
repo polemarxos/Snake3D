@@ -29,6 +29,8 @@ namespace Snake3D
         public bool isBot, remote;
         public List<Snake> rivals;     // other snakes to crash into (online)
         public string killedBy;
+        public float size = 1f;        // the boss is bigger
+        float Sp => Spacing * size;
         public float protect;          // seconds of spawn protection (no snake-vs-snake crashes)
         // power-ups
         public float magnetT, doubleT, ghostT;
@@ -95,7 +97,7 @@ namespace Snake3D
 
             // Lay a straight trail behind the start so the body appears stretched out
             Vector3 back = -MathX.Dir(heading);
-            float trail = length * Spacing + 2f;
+            float trail = length * Sp + 2f;
             for (float d = trail; d > 0f; d -= 0.1f) path.Add(pos + back * d);
             path.Add(pos);
 
@@ -167,12 +169,12 @@ namespace Snake3D
 
             // collisions
             bool crashed = false;
-            if (n2.magnitude > World.R - 0.6f)
+            if (n2.magnitude > World.R - 0.6f * size)
             {
                 if (ghost) { Deflect(-n2.normalized); next = pos; }
                 else crashed = true;
             }
-            int hit = world.HitObstacle(n2, 0.38f);
+            int hit = world.HitObstacle(n2, 0.38f * size);
             if (hit >= 0)
             {
                 if (ghost) { Deflect((n2 - world.obstacles[hit].p).normalized); next = pos; }
@@ -184,7 +186,8 @@ namespace Snake3D
                 foreach (var r in rivals)
                 {
                     if (r == null || r == this || !r.alive || r.protect > 0f || (team >= 0 && r.team == team)) continue;
-                    if ((r.HeadXZ - n2).sqrMagnitude < 0.55f || r.NearBody(n2, 0.62f, 0)) { crashed = true; killedBy = r.id; break; }
+                    float hh = 0.37f * (size + r.size);
+                    if ((r.HeadXZ - n2).sqrMagnitude < hh * hh || r.NearBody(n2, 0.24f * size + 0.38f * r.size, 0)) { crashed = true; killedBy = r.id; break; }
                 }
             }
 
@@ -268,7 +271,7 @@ namespace Snake3D
             for (int i = 6; i < segPos.Count; i++)
             {
                 Vector2 s = new Vector2(segPos[i].x, segPos[i].z);
-                if ((s - p).sqrMagnitude < 0.36f) return true;
+                if ((s - p).sqrMagnitude < 0.36f * size * size) return true;
             }
             return false;
         }
@@ -292,7 +295,7 @@ namespace Snake3D
         void Layout(float dt)
         {
             int N = segs.Count;
-            float want = Spacing, acc = 0f;
+            float want = Sp, acc = 0f;
             Vector3 prev = pos;
             int k = 0, j = path.Count - 1;
             for (; j >= 0 && k < N; j--)
@@ -303,7 +306,7 @@ namespace Snake3D
                 while (k < N && acc + d >= want)
                 {
                     segPos[k] = Vector3.Lerp(prev, p, (want - acc) / d);
-                    k++; want += Spacing;
+                    k++; want += Sp;
                 }
                 acc += d; prev = p;
             }
@@ -327,7 +330,7 @@ namespace Snake3D
                 fwd.Normalize();
                 Vector3 side = new Vector3(fwd.z, 0, -fwd.x);
 
-                float r = SegR;
+                float r = SegR * size;
                 float fromEnd = N - 1 - i;
                 if (fromEnd < tail) r *= Mathf.Lerp(0.38f, 1f, fromEnd / tail);
                 if (i < 3) r *= Mathf.Lerp(0.88f, 1f, i / 3f); // neck
@@ -344,7 +347,8 @@ namespace Snake3D
                 t.localScale = new Vector3(r, r * 0.9f, r * 1.2f) * 2f;
             }
 
-            head.position = new Vector3(pos.x, 0.42f, pos.z);
+            head.position = new Vector3(pos.x, 0.42f * size, pos.z);
+            head.localScale = Vector3.one * size;
             Vector3 hf = MathX.Dir(heading);
             head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(0, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
 

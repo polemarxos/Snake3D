@@ -132,6 +132,14 @@ namespace Snake3D
                         Kit.Ico(mb, M(p.x, p.y, p.z, 0, -a * Mathf.Rad2Deg + 30, 25, 0.06f, 0.025f, 0.12f), 0, k % 2 == 0 ? H("7CB342") : H("C0CA33"), 0, 0.05f, 110 + k);
                     }
                     break;
+                case 13: // dragon horns
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Cone(mb, M(0.18f * s, 0.3f, -0.05f, -25, 0, -28 * s), 6, 0.08f, 0.05f, 0.22f, H("4E342E"), 0.08f, 131);
+                        Kit.Cone(mb, M(0.27f * s, 0.49f, -0.13f, -55, 0, -45 * s), 6, 0.05f, 0f, 0.26f, H("D7CCC8"), 0.08f, 132);
+                    }
+                    for (int k = 0; k < 4; k++) Kit.Cone(mb, M(0, 0.36f - k * 0.04f, -0.12f - k * 0.13f, -60, 0, 0), 4, 0.05f, 0f, 0.12f, H("B71C1C"), 0.05f, 133 + k);
+                    break;
                 case 12: // beanie
                     Kit.Ico(mb, M(0, 0.3f, -0.02f, -8, 0, 0, 0.34f, 0.26f, 0.36f), 1, H("E53935"), 0.03f, 0.08f, 121);
                     Kit.Cone(mb, M(0, 0.28f, -0.02f, -8), 12, 0.35f, 0.35f, 0.09f, H("FFFFFF"), 0.05f, 122, false);
@@ -223,6 +231,7 @@ namespace Snake3D
                 case 4: w.Puff(at, Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), Random.value), 0.15f, 2.2f, 0.5f, 1f); break;
                 case 5: w.Puff(at, Skins.H("F06292"), 0.13f, 1.0f, 0.9f, 0.5f); break;
                 case 6: w.Puff(at, Color.HSVToRGB(Mathf.Repeat(t * 0.6f, 1f), 0.7f, 1f), 0.13f, 0.3f, 0.9f, 0.6f); break;
+                case 8: w.Puff(at, Color.Lerp(Skins.H("212121"), Skins.H("5D4037"), Random.value), 0.17f, 0.7f, 0.9f, 0f); break;
                 case 7: w.Puff(at + Random.insideUnitSphere * 0.3f, Random.value < 0.5f ? Skins.H("FFD54F") : Skins.H("FFFFFF"), 0.1f, 0.2f, 1.2f, 1f); break;
             }
         }

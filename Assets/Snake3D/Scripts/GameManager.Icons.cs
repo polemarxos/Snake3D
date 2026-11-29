@@ -87,6 +87,7 @@ namespace Snake3D
                     case 4: col = Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), k / 6f); break;
                     case 5: col = Skins.H("F06292"); break;
                     case 6: col = Color.HSVToRGB(k / 7f, 0.7f, 1f); break;
+                    case 8: col = k % 2 == 0 ? Skins.H("212121") : Skins.H("5D4037"); break;
                     default: col = k % 2 == 0 ? Skins.H("FFD54F") : Color.white; break;
                 }
                 GUI.color = col;

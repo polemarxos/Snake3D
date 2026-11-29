@@ -15,7 +15,7 @@ namespace Snake3D
 
         // keys
         public const string Points = "points", Golden = "golden", Butterflies = "bfly", Dashes = "dash", Kills = "kills",
-            OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies";
+            OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies", Bosses = "bosses";
         public static int Apples => Save.TotalApples;
         public static int Games => Save.Games;
     }
@@ -75,6 +75,8 @@ namespace Snake3D
             new AchDef("daily7", "Dedicated", "Finish the daily challenge 7 days in a row", () => Daily.BestStreak >= 7, () => Daily.BestStreak, 7),
             new AchDef("power10", "Power Hungry", "Collect 10 power-ups", () => Stats.Get(Stats.Powers) >= 10, () => Stats.Get(Stats.Powers), 10),
             new AchDef("shield1", "Close Call", "Let a shield save you", () => Stats.Get(Stats.ShieldSaves) >= 1),
+            new AchDef("slayer", "Giant Slayer", "Make a giant snake crash", () => Stats.Get(Stats.Bosses) >= 1),
+            new AchDef("slayer5", "Monster Hunter", "Defeat 5 giant snakes", () => Stats.Get(Stats.Bosses) >= 5, () => Stats.Get(Stats.Bosses), 5),
             new AchDef("pts10k", "Point Hoarder", "Earn 10,000 points in total", () => Stats.Get(Stats.Points) >= 10000, () => Stats.Get(Stats.Points), 10000),
         };
 
@@ -94,7 +96,8 @@ namespace Snake3D
                 if (Has(a.id) || !a.Test()) continue;
                 PlayerPrefs.SetInt("ach_" + a.id, 1);
                 any = true;
-                string msg = "<b>" + a.name + "</b>";
+                Save.Coins = Save.Coins + 25;
+                string msg = "<b>" + a.name + "</b>  +25 coins";
                 foreach (var c in Cosmetic.All) if (c.ach == a.id) msg += "\nUnlocked: " + c.name;
                 Toasts.Enqueue(msg);
             }
@@ -112,7 +115,10 @@ namespace Snake3D
         public readonly int points;
         public Cosmetic(CosKind k, int i, string n, int pts, string ach = null) { kind = k; index = i; name = n; points = pts; this.ach = ach; }
 
-        public bool Unlocked => ach != null ? Ach.Has(ach) : Stats.Get(Stats.Points) >= points;
+        public bool Unlocked => Owned || (ach != null ? Ach.Has(ach) : Stats.Get(Stats.Points) >= points);
+        public bool Owned => PlayerPrefs.GetInt("own_" + kind + "_" + index, 0) == 1;
+        public int Price => (kind == CosKind.Hat ? 150 : kind == CosKind.Glasses ? 120 : 180) + index * (kind == CosKind.Trail ? 45 : 40);
+        public void Buy() { PlayerPrefs.SetInt("own_" + kind + "_" + index, 1); PlayerPrefs.Save(); }
         public string Need => ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
 
         public static readonly Cosmetic[] All =
@@ -129,6 +135,7 @@ namespace Snake3D
             new Cosmetic(CosKind.Hat, 10, "Halo", 0, "survivor"),
             new Cosmetic(CosKind.Hat, 11, "Laurel Wreath", 0, "daily7"),
             new Cosmetic(CosKind.Hat, 12, "Beanie", 0, "daily1"),
+            new Cosmetic(CosKind.Hat, 13, "Dragon Horns", 0, "slayer"),
 
             new Cosmetic(CosKind.Glasses, 1, "Round Glasses", 150),
             new Cosmetic(CosKind.Glasses, 2, "Sunglasses", 800),
@@ -146,6 +153,7 @@ namespace Snake3D
             new Cosmetic(CosKind.Trail, 5, "Hearts", 4000),
             new Cosmetic(CosKind.Trail, 6, "Rainbow", 0, "len200"),
             new Cosmetic(CosKind.Trail, 7, "Stars", 0, "power10"),
+            new Cosmetic(CosKind.Trail, 8, "Shadow Smoke", 0, "slayer5"),
         };
 
         public static List<Cosmetic> Of(CosKind k)
