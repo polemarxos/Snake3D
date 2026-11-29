@@ -30,6 +30,13 @@ namespace Snake3D
         public List<Snake> rivals;     // other snakes to crash into (online)
         public string killedBy;
         public float protect;          // seconds of spawn protection (no snake-vs-snake crashes)
+        // power-ups
+        public float magnetT, doubleT, ghostT;
+        public bool shield, shieldPopped;
+        public int team = -1;          // online Teams: teammates pass through each other
+        Transform shieldRing;
+        static Mesh ringMesh;
+        public int Fx => (shield ? 1 : 0) | (ghostT > 0 ? 2 : 0) | (doubleT > 0 ? 4 : 0) | (magnetT > 0 ? 8 : 0);
         Vector3 netPos;
         float netH, netSpeed = 5.5f, netT;
 
@@ -144,7 +151,7 @@ namespace Snake3D
         {
             time += dt;
             if (!alive) return false;
-            boostT -= dt; boostCD -= dt; protect -= dt;
+            boostT -= dt; boostCD -= dt; protect -= dt; magnetT -= dt; doubleT -= dt; ghostT -= dt;
 
             if (Mathf.Abs(flick) > 0.0001f)
             {
@@ -170,16 +177,24 @@ namespace Snake3D
                 if (ghost) { Deflect((n2 - world.obstacles[hit].p).normalized); next = pos; }
                 else crashed = true;
             }
-            if (!ghost && BitesSelf(n2)) crashed = true;
-            if (!crashed && rivals != null && protect <= 0f)
+            if (!ghost && ghostT <= 0f && BitesSelf(n2)) crashed = true;
+            if (!crashed && rivals != null && protect <= 0f && ghostT <= 0f)
             {
                 foreach (var r in rivals)
                 {
-                    if (r == null || r == this || !r.alive || r.protect > 0f) continue;
+                    if (r == null || r == this || !r.alive || r.protect > 0f || (team >= 0 && r.team == team)) continue;
                     if ((r.HeadXZ - n2).sqrMagnitude < 0.55f || r.NearBody(n2, 0.62f, 0)) { crashed = true; killedBy = r.id; break; }
                 }
             }
 
+            if (crashed && shield)
+            {
+                // the shield takes the hit: bounce away and blink for a moment
+                shield = false; shieldPopped = true; protect = 1.5f; killedBy = null;
+                heading += Mathf.PI * 0.8f; flick = 0f;
+                Layout(dt);
+                return true;
+            }
             if (crashed) { alive = false; return false; }
 
             pos = next;
@@ -201,8 +216,9 @@ namespace Snake3D
         }
 
         // ---------------- network-driven snakes ----------------
-        public void NetState(Vector3 p, float h, float spd, int len, bool boost)
+        public void NetState(Vector3 p, float h, float spd, int len, bool boost, int fx = 0)
         {
+            shield = (fx & 1) != 0; ghostT = (fx & 2) != 0 ? 0.3f : 0f; doubleT = (fx & 4) != 0 ? 0.3f : 0f; magnetT = (fx & 8) != 0 ? 0.3f : 0f;
             netPos = p; netH = h; netSpeed = spd; netT = 0f;
             boostT = boost ? 0.2f : 0f;
             int want = len - Length;
@@ -331,6 +347,27 @@ namespace Snake3D
             Vector3 hf = MathX.Dir(heading);
             head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(0, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
 
+            if (shield && shieldRing == null)
+            {
+                if (ringMesh == null)
+                {
+                    var rm = new MB();
+                    for (int i = 0; i < 18; i++)
+                    {
+                        float a = i * Mathf.PI * 2 / 18;
+                        Kit.Box(rm, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * 0.85f, 0, Mathf.Sin(a) * 0.85f), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.07f, 0.07f, 0.32f), Skins.H("4FC3F7"));
+                    }
+                    ringMesh = rm.Build("shield");
+                }
+                var go = world.MakeObj("Shield", ringMesh, head, false);
+                world.Tint(go.GetComponent<Renderer>(), Color.white, 0.7f);
+                shieldRing = go.transform;
+            }
+            if (shieldRing != null)
+            {
+                shieldRing.gameObject.SetActive(shield);
+                shieldRing.localRotation = Quaternion.Euler(Mathf.Sin(time * 2f) * 15f, time * 120f, 0);
+            }
             if (spinner != null) spinner.Rotate(0, 900f * dt * (boostT > 0 ? 2f : 1f), 0, Space.Self);
             if (trail > 0 && alive && dt > 0f && N > 2)
             {
@@ -352,7 +389,7 @@ namespace Snake3D
 
         public void Recolor(float t)
         {
-            float em = protect > 0f && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : 0f;
+            float em = (protect > 0f || ghostT > 0f) && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : doubleT > 0f ? 0.25f : 0f;
             world.Tint(headR, skin.Seg(0, t) * 1.05f, em);
             for (int i = 0; i < segR.Count; i++) world.Tint(segR[i], skin.Seg(i + 1, t), em);
         }

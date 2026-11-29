@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-11-29",
+    "changes": [
+      "Power-ups now appear in the meadow: Magnet (food flies to you), Shield (survive one crash), Double Points and Ghost (slide through snakes and your own tail).",
+      "Weather: rain, snow, falling leaves, cherry petals, desert dust, volcano embers and fireflies, depending on the map.",
+      "Day and night: the sun sets and night falls as you play (can be turned off in Settings).",
+      "Daily challenge: the same map and goal for everyone each day. +500 points, a streak, and new rewards: Beanie and Laurel Wreath.",
+      "Online modes, picked by the host: Free-for-all, Teams 2v2, King of the Hill and Last Snake Standing.",
+      "4 new awards and 4 new items: Beanie, Laurel Wreath, Aviators and a Stars trail."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-11-29",
     "changes": [

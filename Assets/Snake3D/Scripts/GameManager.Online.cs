@@ -6,10 +6,10 @@ using UnityEngine;
 
 namespace Snake3D
 {
-    [Serializable] public class NetMember { public string p, n; public int sk, s, ht, gl, tr; public bool b; public float x, z, h; }
+    [Serializable] public class NetMember { public string p, n; public int sk, s, ht, gl, tr, tm; public bool b; public float x, z, h; }
     [Serializable] public class NetFood { public int i, t; public float x, z; public string c; }
-    [Serializable] public class NetMsg { public string k, f, p, by, n; public int i, sk, seed, v, ht, gl, tr, map; public float d; public NetMember[] m; public NetFood[] fa; public int[] fd; }
-    [Serializable] public class LobbyInfo { public string room, name, host, st; public int n, max, v; }
+    [Serializable] public class NetMsg { public string k, f, p, by, n; public int i, sk, seed, v, ht, gl, tr, map, gm; public float d, zx, zz; public NetMember[] m; public NetFood[] fa; public int[] fd; }
+    [Serializable] public class LobbyInfo { public string room, name, host, st; public int n, max, v, md; }
 
     /// <summary>
     /// Online PvP on the Games Hub board games server (MQTT, topics bg/meadowsnake/...).
@@ -26,7 +26,8 @@ namespace Snake3D
         class Member
         {
             public string p, n;
-            public int sk, score, ht, gl, tr;
+            public int sk, score, ht, gl, tr, team = -1;
+            public float zoneAcc;
             public bool bot;
             public float seen, respawnAt = -1f;
             public Snake snake;
@@ -45,6 +46,14 @@ namespace Snake3D
         readonly List<Snake> popping = new List<Snake>();
         float sendT, matchLeft, lastHostMsg, joinAt, beatT;
         int seq, botCount;
+
+        // online game modes
+        int roomMode;   // 0 free-for-all, 1 teams 2v2, 2 king of the hill, 3 last snake standing
+        static readonly string[] ModeNames = { "Free-for-all", "Teams 2v2", "King of the Hill", "Last Snake Standing" };
+        static readonly string[] ModeInfo = { "Most points in 3 minutes wins", "Red vs blue: teammates pass through each other", "Stay inside the glowing ring for +5 points a second", "No respawns: the last snake alive wins" };
+        static readonly Color[] TeamCol = { new Color(0.9f, 0.25f, 0.22f), new Color(0.15f, 0.5f, 0.95f) };
+        Vector2 zone; bool zoneOn; float zoneT; Transform zoneRing; static Mesh zoneMesh;
+        string survivor;
         string netNote; float netNoteUntil;
         List<Member> ranking;
 
@@ -130,7 +139,7 @@ namespace Snake3D
         {
             if (!isHost || mq == null) return;
             string st = matchOn ? "playing" : "open";
-            string json = "{\"room\":\"" + roomId + "\",\"name\":\"" + Esc(roomName) + "\",\"host\":\"" + Esc(Save.PlayerName) + "\",\"n\":" + members.Count + ",\"max\":" + MaxPlayers + ",\"st\":\"" + st + "\",\"v\":" + Proto + "}";
+            string json = "{\"room\":\"" + roomId + "\",\"name\":\"" + Esc(roomName) + "\",\"host\":\"" + Esc(Save.PlayerName) + "\",\"n\":" + members.Count + ",\"max\":" + MaxPlayers + ",\"st\":\"" + st + "\",\"v\":" + Proto + ",\"md\":" + roomMode + "}";
             mq.Publish(Base + "lobbies/" + roomId, json, true);
         }
 
@@ -234,7 +243,7 @@ namespace Snake3D
             return arr;
         }
 
-        void SendRoster() => Send(new NetMsg { k = "roster", n = roomName, m = RosterArray(), v = matchOn ? 1 : 0 });
+        void SendRoster() => Send(new NetMsg { k = "roster", n = roomName, m = RosterArray(), v = matchOn ? 1 : 0, gm = roomMode });
 
         // ---------------- events ----------------
         void OnEvent(NetMsg m)
@@ -268,6 +277,7 @@ namespace Snake3D
                 case "roster":
                     if (m.f != hostPid) return;
                     roomName = m.n;
+                    roomMode = m.gm;
                     var keep = new HashSet<string>();
                     foreach (var nm in m.m) { keep.Add(nm.p); var mm = AddMember(nm.p, nm.n, nm.sk, nm.b); mm.ht = nm.ht; mm.gl = nm.gl; mm.tr = nm.tr; }
                     foreach (var p in new List<string>(order)) if (!keep.Contains(p)) RemoveMember(p);
@@ -299,7 +309,11 @@ namespace Snake3D
                     return;
                 case "end":
                     if (m.f != hostPid) return;
-                    EndMatch(m.m);
+                    EndMatch(m.m, m.by);
+                    return;
+                case "zone":
+                    if (m.f != hostPid) return;
+                    SetZone(new Vector2(m.zx, m.zz));
                     return;
             }
         }
@@ -325,7 +339,7 @@ namespace Snake3D
                     if (m.snake != null) { allSnakes.Remove(m.snake); Destroy(m.snake.gameObject); }
                     m.snake = MakeSnake(m, pos, h, Mathf.Max(4, len), remote: true);
                 }
-                if (m.snake.alive) m.snake.NetState(pos, h, sp, len, a[10] == "1");
+                if (m.snake.alive) m.snake.NetState(pos, h, sp, len, a[10] == "1", a.Length > 11 ? I(a[11]) : 0);
             }
             else if (m.snake != null && m.snake.alive) KillSnake(m.snake);
         }
@@ -355,7 +369,9 @@ namespace Snake3D
                 var f = world.SpawnFoodAt(FoodKind.Apple, world.NewFoodId(), p, clock, Color.white);
                 foods.Add(new NetFood { i = f.id, t = 0, x = p.x, z = p.y });
             }
-            var msg = new NetMsg { k = "start", seed = seed, map = mapIdx, d = MatchTime, m = arr, fa = foods.ToArray() };
+            for (int i = 0; i < arr.Length; i++) arr[i].tm = roomMode == 1 ? i % 2 : -1;
+            var msg = new NetMsg { k = "start", seed = seed, map = mapIdx, d = MatchTime, m = arr, fa = foods.ToArray(), gm = roomMode };
+            if (roomMode == 2) { Vector2 z = PickZone(); msg.zx = z.x; msg.zz = z.y; }
             Send(msg);
             BeginMatch(msg, true);
         }
@@ -396,12 +412,19 @@ namespace Snake3D
             matchOn = true; onlineMenuOpen = false; ranking = null;
             score = 0; apples = 0; combo = 1; lastEat = -99f; playTime = 0f; newBest = false; unlockMsg = null;
             matchLeft = m.d;
+            roomMode = m.gm;
+            survivor = null;
+            zoneOn = false;
+            if (zoneRing != null) { Destroy(zoneRing.gameObject); zoneRing = null; }
+            if (roomMode == 2) { SetZone(new Vector2(m.zx, m.zz)); zoneT = 30f; }
+            powerT = UnityEngine.Random.Range(8f, 14f);
             lastHostMsg = Time.unscaledTime;
             foreach (var nm in m.m)
             {
                 var mem = AddMember(nm.p, nm.n, nm.sk, nm.b);
                 mem.ht = nm.ht; mem.gl = nm.gl; mem.tr = nm.tr;
-                mem.score = 0; mem.respawnAt = -1f;
+                mem.team = roomMode == 1 ? nm.tm : -1;
+                mem.score = 0; mem.respawnAt = -1f; mem.zoneAcc = 0f;
                 bool local = mem.Local(this);
                 mem.snake = MakeSnake(mem, new Vector3(nm.x, 0, nm.z), nm.h, 8, remote: !local);
                 if (nm.p == myPid) snake = mem.snake;
@@ -425,6 +448,7 @@ namespace Snake3D
             s.speed = 5.2f;
             s.rivals = allSnakes;
             s.protect = 2f;
+            s.team = m.team;
             s.Dress(m.ht, m.gl, m.tr);
             if (remote) s.InitNet(pos, heading);
             allSnakes.Add(s);
@@ -539,7 +563,7 @@ namespace Snake3D
                 {
                     if (!onlineMenuOpen) ReadControls(dt); else snake.steer = 0f;
                     if (!snake.Step(dt)) LocalCrash();
-                    else CheckEatingOnline(snake, null);
+                    else { ShieldFeedback(snake, true); MagnetPull(snake, dt); CheckEatingOnline(snake, null); }
                 }
                 else if (members.TryGetValue(myPid, out var me) && me.respawnAt > 0 && clock >= me.respawnAt) Respawn(me);
             }
@@ -559,15 +583,40 @@ namespace Snake3D
                         if (!s.Step(dt))
                         {
                             KillSnake(s);
-                            m.respawnAt = clock + RespawnDelay;
+                            m.respawnAt = roomMode == 3 ? -1f : clock + RespawnDelay;
                             Send(new NetMsg { k = "die", p = m.p, by = s.killedBy });
                             OnDeath(m.p, s.killedBy);
                         }
-                        else CheckEatingOnline(s, m);
+                        else { ShieldFeedback(s, false); CheckEatingOnline(s, m); }
                     }
                     else if (m.respawnAt > 0 && clock >= m.respawnAt) Respawn(m);
                 }
                 else if (s != null && s.alive && playing) s.StepRemote(dt);
+            }
+
+            // King of the Hill: points while the head is inside the ring
+            if (playing && roomMode == 2 && zoneOn)
+            {
+                foreach (var m in members.Values)
+                {
+                    if (!m.Local(this) || m.snake == null || !m.snake.alive) continue;
+                    if ((m.snake.HeadXZ - zone).sqrMagnitude > 16f) continue;
+                    m.zoneAcc += 5f * dt * (m.snake.doubleT > 0f ? 2f : 1f);
+                    int whole = Mathf.FloorToInt(m.zoneAcc);
+                    if (whole <= 0) continue;
+                    m.zoneAcc -= whole;
+                    if (m.p == myPid) score += whole; else m.score += whole;
+                }
+                if (zoneRing != null)
+                {
+                    zoneRing.Rotate(0, 30f * dt, 0);
+                    world.Tint(zoneRing.GetComponent<Renderer>(), Color.white, 0.5f + 0.4f * Mathf.Sin(clock * 4f));
+                    if (UnityEngine.Random.value < dt * 12f)
+                    {
+                        float a = UnityEngine.Random.Range(0f, 6.28f);
+                        world.Puff(new Vector3(zone.x + Mathf.Cos(a) * 4f, 0.2f, zone.y + Mathf.Sin(a) * 4f), Skins.H("FFE082"), 0.12f, 2f, 1.2f, 1f);
+                    }
+                }
             }
 
             // crash animations
@@ -591,12 +640,40 @@ namespace Snake3D
             // host: clock, timeouts, lobby refresh
             if (isHost)
             {
-                if (playing && matchLeft <= 0f)
+                if (playing)
+                {
+                    powerT -= dt;
+                    if (powerT <= 0f)
+                    {
+                        powerT = UnityEngine.Random.Range(14f, 22f);
+                        if (!world.HasPower()) Send(new NetMsg { k = "f", fa = new[] { HostNewFood(PowerKinds[UnityEngine.Random.Range(0, PowerKinds.Length)]) } });
+                    }
+                }
+                if (playing && roomMode == 2)
+                {
+                    zoneT -= dt;
+                    if (zoneT <= 0f)
+                    {
+                        zoneT = 30f;
+                        Vector2 z = PickZone();
+                        Send(new NetMsg { k = "zone", zx = z.x, zz = z.y });
+                        SetZone(z);
+                    }
+                }
+                string last = null;
+                bool lastOne = false;
+                if (playing && roomMode == 3 && playTime > 3f)
+                {
+                    int alive = 0;
+                    foreach (var m in members.Values) if (m.snake != null && m.snake.alive) { alive++; last = m.p; }
+                    lastOne = alive <= 1;
+                }
+                if (playing && (matchLeft <= 0f || lastOne))
                 {
                     var arr = RosterArray();
                     for (int i = 0; i < arr.Length; i++) arr[i].s = arr[i].p == myPid ? score : members[arr[i].p].score;
-                    Send(new NetMsg { k = "end", m = arr });
-                    EndMatch(arr);
+                    Send(new NetMsg { k = "end", m = arr, by = last });
+                    EndMatch(arr, last);
                     return;
                 }
                 foreach (var pid in new List<string>(order))
@@ -618,7 +695,7 @@ namespace Snake3D
             var s = m.snake;
             int sc = m.p == myPid ? score : m.score;
             string line = m.p + "|" + seq + "|" + s.pos.x.ToString("0.00", IC) + "|" + s.pos.z.ToString("0.00", IC) + "|" + s.heading.ToString("0.000", IC) + "|" +
-                          s.CurrentSpeed.ToString("0.00", IC) + "|" + s.Length + "|" + (s.alive ? "1" : "0") + "|" + sc + "|" + m.sk + "|" + (s.boostT > 0 ? "1" : "0");
+                          s.CurrentSpeed.ToString("0.00", IC) + "|" + s.Length + "|" + (s.alive ? "1" : "0") + "|" + sc + "|" + m.sk + "|" + (s.boostT > 0 ? "1" : "0") + "|" + s.Fx;
             mq?.Publish(RoomTopic(roomId) + "s", line);
         }
 
@@ -628,8 +705,9 @@ namespace Snake3D
             shakeT = 0.4f;
             Sfx.I.Play("die", 0.7f);
             Haptics.Buzz();
-            if (members.TryGetValue(myPid, out var me)) me.respawnAt = clock + RespawnDelay;
+            if (members.TryGetValue(myPid, out var me)) me.respawnAt = roomMode == 3 ? -1f : clock + RespawnDelay;
             Run.crashedOnline = true;
+            if (roomMode == 3) Note("You're out! Watching the others…", 3f);
             string by = snake.killedBy;
             Send(new NetMsg { k = "die", p = myPid, by = by });
             if (isHost) OnDeath(myPid, by);
@@ -661,7 +739,8 @@ namespace Snake3D
             for (int i = world.foods.Count - 1; i >= 0; i--)
             {
                 var f = world.foods[i];
-                float reach = f.kind == FoodKind.Golden ? 1.05f : f.kind == FoodKind.Orb ? 0.75f : 0.9f;
+                bool power = World.IsPower(f.kind);
+                float reach = (f.kind == FoodKind.Golden ? 1.05f : f.kind == FoodKind.Orb ? 0.75f : 0.9f) + (s.magnetT > 0f && !power ? 2.2f : 0f);
                 if ((MathX.XZ(f.pos) - hp).magnitude > reach) continue;
                 FoodKind kind = f.kind;
                 int id = f.id;
@@ -669,15 +748,17 @@ namespace Snake3D
                 if (isHost) HostTakeFood(id);
                 else { world.RemoveFood(f); Send(new NetMsg { k = "eat", i = id, p = myPid }); }
 
+                if (power) { ApplyPower(s, kind, at, bot == null); continue; }
+                int mult = s.doubleT > 0f ? 2 : 1;
                 int grow = kind == FoodKind.Golden ? 4 : kind == FoodKind.Orb ? 1 : 2;
                 if (bot != null)
                 {
-                    bot.score += kind == FoodKind.Golden ? 50 : kind == FoodKind.Orb ? 3 : 10;
+                    bot.score += (kind == FoodKind.Golden ? 50 : kind == FoodKind.Orb ? 3 : 10) * mult;
                     s.Grow(grow);
                     continue;
                 }
                 if (kind != FoodKind.Orb) BumpCombo();
-                int pts = kind == FoodKind.Golden ? 50 * combo : kind == FoodKind.Orb ? 3 : 10 * combo;
+                int pts = (kind == FoodKind.Golden ? 50 * combo : kind == FoodKind.Orb ? 3 : 10 * combo) * mult;
                 score += pts;
                 if (kind == FoodKind.Apple) { apples++; Save.TotalApples = Save.TotalApples + 1; }
                 if (kind == FoodKind.Golden) Stats.Add(Stats.Golden);
@@ -706,6 +787,7 @@ namespace Snake3D
             }
             float desired = s.heading;
             if (best != null) { Vector2 to = MathX.XZ(best.pos) - h; desired = Mathf.Atan2(to.x, to.y); }
+            if (roomMode == 2 && zoneOn && (zone - h).magnitude > 3.2f && (best == null || bd > 6f)) { Vector2 tz = zone - h; desired = Mathf.Atan2(tz.x, tz.y); }
             float diff = Mathf.DeltaAngle(s.heading * Mathf.Rad2Deg, desired * Mathf.Rad2Deg) * Mathf.Deg2Rad;
             float steer = Mathf.Clamp(diff * 2f, -1f, 1f);
             if (ClearFor(s, s.heading) < 99f || ClearFor(s, s.heading + steer * 0.5f) < 99f)
@@ -729,20 +811,26 @@ namespace Snake3D
             return 99f;
         }
 
-        void EndMatch(NetMember[] arr)
+        void EndMatch(NetMember[] arr, string lastAlive = null)
         {
+            survivor = roomMode == 3 && !string.IsNullOrEmpty(lastAlive) ? lastAlive : null;
+            if (survivor == myPid) { score += 100; AddPopup(snake.pos, "+100 LAST ONE STANDING!", Skins.H("FFD54F"), 1.3f); }
             ranking = new List<Member>();
             foreach (var nm in arr)
             {
                 if (!members.TryGetValue(nm.p, out var m)) m = new Member { p = nm.p, n = nm.n, sk = nm.sk, bot = nm.b };
-                m.score = nm.p == myPid ? score : nm.s;
+                m.score = nm.p == myPid ? score : nm.s + (nm.p == survivor && nm.p != myPid ? 100 : 0);
                 ranking.Add(m);
             }
-            ranking.Sort((a, b) => b.score.CompareTo(a.score));
+            string sv = survivor;
+            ranking.Sort((a, b) => (a.p == sv) != (b.p == sv) ? (a.p == sv ? -1 : 1) : b.score.CompareTo(a.score));
             matchOn = false;
+            zoneOn = false;
+            if (zoneRing != null) { Destroy(zoneRing.gameObject); zoneRing = null; }
             newBest = Save.SubmitScore(Mode.Online, score);
             Save.Games = Save.Games + 1;
             bool won = ranking.Count > 0 && ranking[0].p == myPid;
+            if (roomMode == 1 && members.TryGetValue(myPid, out var meT)) won = WinningTeam() == meT.team;
             Stats.Add(Stats.OnlineGames);
             if (won) Stats.Add(Stats.OnlineWins);
             AddPoints(score);
@@ -784,6 +872,53 @@ namespace Snake3D
                     StartAttractKeepNet(State.OnlineMenu);
                 }
             }
+        }
+
+        int TeamScore(int t)
+        {
+            int sum = 0;
+            foreach (var m in members.Values) if (m.team == t) sum += m.p == myPid ? score : m.score;
+            return sum;
+        }
+
+        int WinningTeam() => TeamScore(0) >= TeamScore(1) ? 0 : 1;
+
+        Vector2 PickZone()
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                float a = UnityEngine.Random.Range(0f, 6.28f), rr = UnityEngine.Random.Range(6f, World.R - 8f);
+                Vector2 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
+                if (world.HitObstacle(p, 4.5f) < 0 && (p - zone).magnitude > 10f) return p;
+            }
+            return Vector2.zero;
+        }
+
+        void SetZone(Vector2 p)
+        {
+            zone = p; zoneOn = true;
+            if (zoneMesh == null)
+            {
+                var mb = new MB();
+                for (int i = 0; i < 28; i++)
+                {
+                    float a = i * Mathf.PI * 2 / 28;
+                    Kit.Box(mb, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * 4f, 0.08f, Mathf.Sin(a) * 4f), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.25f, 0.12f, 0.75f), Skins.H("FFD54F"));
+                    if (i % 4 == 0) Kit.Cone(mb, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * 4f, 0f, Mathf.Sin(a) * 4f), Quaternion.identity, Vector3.one), 5, 0.12f, 0.06f, 0.9f, Skins.H("FFF59D"));
+                }
+                zoneMesh = mb.Build("zone");
+            }
+            if (zoneRing == null) zoneRing = world.MakeObj("Zone", zoneMesh, transform, false).transform;
+            zoneRing.position = new Vector3(p.x, 0, p.y);
+            if (state == State.Playing) { Note("The ring moved!", 2f); Sfx.I.Play("tick", 0.5f, 1.3f); }
+        }
+
+        /// <summary>Camera target: my snake, or while I'm out in Last Snake Standing, a snake still alive.</summary>
+        Snake CamSnake()
+        {
+            if (mode != Mode.Online || roomMode != 3 || snake == null || snake.alive || popping.Contains(snake) || !matchOn) return snake;
+            foreach (var s in allSnakes) if (s != null && s.alive) return s;
+            return snake;
         }
 
         void BackToRoom()
@@ -869,7 +1004,7 @@ namespace Snake3D
                 var info = kv.Value.info;
                 float y = top + 12 + shown * rowH;
                 GUI.Label(R(px + 24, y + 4, pw - 220, 44), info.name, dark);
-                GUI.Label(R(px + 24, y + 46, pw - 220, 36), info.n + "/" + info.max + " snakes" + (info.st == "playing" ? " · playing" : ""), darkSmall);
+                GUI.Label(R(px + 24, y + 46, pw - 220, 36), ModeNames[Mathf.Clamp(info.md, 0, 3)] + " · " + info.n + "/" + info.max + (info.st == "playing" ? " · playing" : ""), darkSmall);
                 bool open = info.st == "open" && info.n < info.max;
                 Rect br = R(px + pw - 180, y + 12, 156, 68);
                 if (open) { if (Btn(br, "JOIN", sBtnSmall)) JoinRoom(kv.Key); }
@@ -917,6 +1052,7 @@ namespace Snake3D
                     continue;
                 }
                 var m = members[order[i]];
+                if (roomMode == 1) { GUI.color = TeamCol[i % 2]; GUI.DrawTexture(R(px + 20, y + 14, 76, 76), tWhite); }
                 GUI.color = Skins.All[m.sk].Seg(0, clock);
                 GUI.DrawTexture(R(px + 28, y + 22, 60, 60), tWhite);
                 GUI.color = Color.white;
@@ -925,12 +1061,19 @@ namespace Snake3D
                 if (isHost && m.bot && Btn(R(px + pw - 150, y + 20, 126, 64), "REMOVE", sBtnSmallOff)) { RemoveMember(m.p); SendRoster(); Announce(); }
             }
 
-            float by = top + rowH * MaxPlayers + 60, bw = 440;
+            float by = top + rowH * MaxPlayers + 40, bw = 480;
             if (isHost)
             {
-                if (members.Count < MaxPlayers && Btn(R(cx - bw / 2, by, bw, 96), "ADD BOT")) AddBot();
-                if (Btn(R(cx - bw / 2, by + 120, bw, 104), "START", members.Count >= 2 ? sBtnSel : sBtnOff)) HostStart();
-                if (members.Count < 2) Label(R(0, by + 230, VW, 40), "Add a bot or wait for a player", sSmall);
+                if (Btn(R(cx - bw / 2, by, bw, 84), "MODE: " + ModeNames[roomMode], sBtnSmall)) { roomMode = (roomMode + 1) % 4; SendRoster(); Announce(); }
+                Label(R(0, by + 86, VW, 34), ModeInfo[roomMode], new GUIStyle(sSmall) { fontSize = F(20) });
+                if (members.Count < MaxPlayers && Btn(R(cx - bw / 2, by + 126, bw, 90), "ADD BOT")) AddBot();
+                if (Btn(R(cx - bw / 2, by + 232, bw, 100), "START", members.Count >= 2 ? sBtnSel : sBtnOff)) HostStart();
+                if (members.Count < 2) Label(R(0, by + 334, VW, 34), "Add a bot or wait for a player", new GUIStyle(sSmall) { fontSize = F(20) });
+            }
+            else
+            {
+                Label(R(0, by + 10, VW, 50), "Mode: " + ModeNames[roomMode], sMid);
+                Label(R(0, by + 66, VW, 34), ModeInfo[roomMode], new GUIStyle(sSmall) { fontSize = F(20) });
             }
             if (Btn(R(cx - 160, VH - 150, 320, 96), "LEAVE")) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
         }
@@ -950,17 +1093,32 @@ namespace Snake3D
             {
                 var m = list[i];
                 float y = 34 + i * 38;
-                GUI.color = Skins.All[m.sk].Seg(0, clock);
+                GUI.color = roomMode == 1 && m.team >= 0 ? TeamCol[m.team] : Skins.All[m.sk].Seg(0, clock);
                 GUI.DrawTexture(R(24, y + 8, 22, 22), tWhite);
                 GUI.color = Color.white;
                 Label(R(54, y, 200, 38), (i + 1) + ". " + m.n, row, m.p == myPid ? Skins.H("FFF59D") : Color.white);
                 Label(R(54, y, 220, 38), m.score.ToString(), new GUIStyle(row) { alignment = TextAnchor.MiddleRight }, m.p == myPid ? Skins.H("FFF59D") : Color.white);
             }
 
+            var modeLine = new GUIStyle(sSmall) { fontSize = F(26), fontStyle = FontStyle.Bold, richText = true };
+            if (roomMode == 1)
+                Label(R(0, 158, VW, 40), "<color=#FF6E66>RED " + TeamScore(0) + "</color>   ·   <color=#6EB0FF>BLUE " + TeamScore(1) + "</color>", modeLine);
+            else if (roomMode == 2 && snake.alive)
+            {
+                bool inRing = zoneOn && (snake.HeadXZ - zone).sqrMagnitude <= 16f;
+                Label(R(0, 158, VW, 40), inRing ? "IN THE RING  +5 a second" : "Get into the glowing ring!", modeLine, inRing ? Skins.H("FFE082") : Color.white);
+            }
+            else if (roomMode == 3)
+            {
+                int alive = 0;
+                foreach (var m0 in members.Values) if (m0.snake != null && m0.snake.alive) alive++;
+                Label(R(0, 158, VW, 40), alive + " snakes left", modeLine);
+            }
+
             if (combo > 1 && snake.alive)
             {
                 float s = 1f + comboPulse * 0.35f;
-                Label(R(0, 160, VW, 64), "COMBO x" + combo, new GUIStyle(sMid) { fontSize = F(40 * s) }, Color.Lerp(Color.white, Skins.H("FFB74D"), combo / 5f));
+                Label(R(0, 196, VW, 64), "COMBO x" + combo, new GUIStyle(sMid) { fontSize = F(40 * s) }, Color.Lerp(Color.white, Skins.H("FFB74D"), combo / 5f));
             }
 
             if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); onlineMenuOpen = !onlineMenuOpen; }
@@ -969,6 +1127,12 @@ namespace Snake3D
             {
                 int n = Mathf.Max(1, Mathf.CeilToInt(me.respawnAt - clock));
                 Label(R(0, VH * 0.36f, VW, 80), "Back in " + n, sBig);
+            }
+            else if (!snake.alive && roomMode == 3)
+            {
+                var w = CamSnake();
+                Label(R(0, VH * 0.34f, VW, 70), "OUT!", sBig);
+                if (w != null && w != snake) Label(R(0, VH * 0.34f + 80, VW, 44), "Watching " + w.displayName, sText);
             }
             else if (state == State.Playing)
             {
@@ -987,7 +1151,7 @@ namespace Snake3D
                 if (s == null || s == snake || !s.alive) continue;
                 Vector3 sp = cam.WorldToScreenPoint(s.pos + Vector3.up * 1.4f);
                 if (sp.z <= 0) continue;
-                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName, tag);
+                Label(new Rect(sp.x - 150 * ui, Screen.height - sp.y - 20 * ui, 300 * ui, 40 * ui), s.displayName, tag, roomMode == 1 && s.team >= 0 ? Color.Lerp(TeamCol[s.team], Color.white, 0.35f) : Color.white);
             }
 
             if (onlineMenuOpen)
@@ -1007,7 +1171,18 @@ namespace Snake3D
             int place = 1;
             if (ranking != null) for (int i = 0; i < ranking.Count; i++) if (ranking[i].p == myPid) place = i + 1;
             string head = place == 1 ? "YOU WIN!" : place == 2 ? "2ND PLACE" : place == 3 ? "3RD PLACE" : place + "TH PLACE";
-            Label(R(0, top - 110, VW, 100), head, sBig, place == 1 ? Skins.H("FFE082") : Color.white);
+            bool goldHead = place == 1;
+            if (roomMode == 1)
+            {
+                int wt = WinningTeam();
+                bool mine = members.TryGetValue(myPid, out var mm) && mm.team == wt;
+                head = (wt == 0 ? "RED" : "BLUE") + " TEAM WINS";
+                goldHead = mine;
+                Label(R(0, top - 30, VW, 30), "Red " + TeamScore(0) + "  ·  Blue " + TeamScore(1) + (mine ? "  ·  your team won!" : ""), new GUIStyle(sSmall) { fontSize = F(22) });
+            }
+            else if (roomMode == 3 && survivor != null && members.TryGetValue(survivor, out var sv))
+                head = survivor == myPid ? "LAST ONE STANDING!" : sv.n.ToUpper() + " SURVIVED";
+            Label(R(0, top - 120, VW, 90), head, new GUIStyle(sBig) { fontSize = F(head.Length > 14 ? 58 : 76) }, goldHead ? Skins.H("FFE082") : Color.white);
             int n = ranking == null ? 0 : ranking.Count;
             Panel(R(px, top, pw, 60 + n * 96));
             var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };

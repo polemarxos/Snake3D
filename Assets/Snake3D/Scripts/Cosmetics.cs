@@ -34,7 +34,7 @@ namespace Snake3D
             }
         }
 
-        static void Star(MB mb, Matrix4x4 m, float r, Color c)
+        public static void Star(MB mb, Matrix4x4 m, float r, Color c)
         {
             for (int i = 0; i < 5; i++)
             {
@@ -123,6 +123,20 @@ namespace Snake3D
                 case 10: // halo
                     Ring(mb, M(0, 0.62f, -0.05f, -8), 0.2f, 0.04f, 16, H("FFE082"), true);
                     break;
+                case 11: // laurel wreath
+                    for (int k = 0; k < 14; k++)
+                    {
+                        float a = k * Mathf.PI * 2 / 14;
+                        if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, 90)) < 30) continue; // open at the front
+                        Vector3 p = new Vector3(Mathf.Cos(a) * 0.27f, 0.34f, Mathf.Sin(a) * 0.27f);
+                        Kit.Ico(mb, M(p.x, p.y, p.z, 0, -a * Mathf.Rad2Deg + 30, 25, 0.06f, 0.025f, 0.12f), 0, k % 2 == 0 ? H("7CB342") : H("C0CA33"), 0, 0.05f, 110 + k);
+                    }
+                    break;
+                case 12: // beanie
+                    Kit.Ico(mb, M(0, 0.3f, -0.02f, -8, 0, 0, 0.34f, 0.26f, 0.36f), 1, H("E53935"), 0.03f, 0.08f, 121);
+                    Kit.Cone(mb, M(0, 0.28f, -0.02f, -8), 12, 0.35f, 0.35f, 0.09f, H("FFFFFF"), 0.05f, 122, false);
+                    Kit.Ico(mb, M(0, 0.6f, -0.08f, 0, 0, 0, 0.1f, 0.1f, 0.1f), 1, Color.white, 0.2f, 0.08f, 123);
+                    break;
             }
             mesh = mb.Build(key);
             cache[key] = mesh;
@@ -179,6 +193,14 @@ namespace Snake3D
                     Kit.Box(mb, M(0, ey, ez + 0.015f), new Vector3(0.64f, 0.14f, 0.02f), H("4FC3F7"));
                     Kit.Box(mb, M(0, ey + 0.02f, -0.02f), new Vector3(0.6f, 0.08f, 0.62f), H("263238"));
                     break;
+                case 8: // aviators
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Ico(mb, M(ex * s, ey - 0.01f, ez, 0, 20 * s, 0, 0.14f, 0.12f, 0.02f), 1, H("37474F"), 0, 0.05f, 81);
+                        Ring(mb, M(ex * s, ey - 0.01f, ez + 0.005f, 0, 20 * s, 0), 0.135f, 0.02f, 12, H("FFC107"));
+                    }
+                    Kit.Box(mb, M(0, ey + 0.06f, ez + 0.03f), new Vector3(0.28f, 0.02f, 0.02f), H("FFC107"));
+                    break;
                 case 7: // 3D glasses
                     Kit.Box(mb, M(0, ey, ez - 0.01f), new Vector3(0.66f, 0.2f, 0.03f), Color.white);
                     Kit.Box(mb, M(-ex, ey, ez + 0.01f), new Vector3(0.22f, 0.13f, 0.02f), H("E53935"));
@@ -201,6 +223,7 @@ namespace Snake3D
                 case 4: w.Puff(at, Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), Random.value), 0.15f, 2.2f, 0.5f, 1f); break;
                 case 5: w.Puff(at, Skins.H("F06292"), 0.13f, 1.0f, 0.9f, 0.5f); break;
                 case 6: w.Puff(at, Color.HSVToRGB(Mathf.Repeat(t * 0.6f, 1f), 0.7f, 1f), 0.13f, 0.3f, 0.9f, 0.6f); break;
+                case 7: w.Puff(at + Random.insideUnitSphere * 0.3f, Random.value < 0.5f ? Skins.H("FFD54F") : Skins.H("FFFFFF"), 0.1f, 0.2f, 1.2f, 1f); break;
             }
         }
     }

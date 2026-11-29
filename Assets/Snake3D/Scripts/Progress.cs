@@ -15,7 +15,7 @@ namespace Snake3D
 
         // keys
         public const string Points = "points", Golden = "golden", Butterflies = "bfly", Dashes = "dash", Kills = "kills",
-            OnlineGames = "ogames", OnlineWins = "owins";
+            OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies";
         public static int Apples => Save.TotalApples;
         public static int Games => Save.Games;
     }
@@ -23,12 +23,12 @@ namespace Snake3D
     /// <summary>What happened in the current game (achievement checks read these).</summary>
     public static class Run
     {
-        public static int score, maxLen, maxCombo;
+        public static int score, maxLen, maxCombo, butterflies;
         public static float classicTime;
         public static bool online, onlineFinished, onlineWon, crashedOnline;
         public static void Reset(bool isOnline)
         {
-            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f;
+            score = 0; maxLen = 0; maxCombo = 1; classicTime = 0f; butterflies = 0;
             online = isOnline; onlineFinished = onlineWon = crashedOnline = false;
         }
     }
@@ -71,6 +71,10 @@ namespace Snake3D
             new AchDef("hunter", "Hunter", "Make 10 snakes crash into you", () => Stats.Get(Stats.Kills) >= 10, () => Stats.Get(Stats.Kills), 10),
             new AchDef("survivor", "Untouchable", "Finish an online match without crashing", () => Run.onlineFinished && !Run.crashedOnline),
             new AchDef("regular", "Regular", "Play 25 games", () => Stats.Games >= 25, () => Stats.Games, 25),
+            new AchDef("daily1", "Daily Doer", "Finish a daily challenge", () => Stats.Get(Stats.Dailies) >= 1),
+            new AchDef("daily7", "Dedicated", "Finish the daily challenge 7 days in a row", () => Daily.BestStreak >= 7, () => Daily.BestStreak, 7),
+            new AchDef("power10", "Power Hungry", "Collect 10 power-ups", () => Stats.Get(Stats.Powers) >= 10, () => Stats.Get(Stats.Powers), 10),
+            new AchDef("shield1", "Close Call", "Let a shield save you", () => Stats.Get(Stats.ShieldSaves) >= 1),
             new AchDef("pts10k", "Point Hoarder", "Earn 10,000 points in total", () => Stats.Get(Stats.Points) >= 10000, () => Stats.Get(Stats.Points), 10000),
         };
 
@@ -123,6 +127,8 @@ namespace Snake3D
             new Cosmetic(CosKind.Hat, 8, "Propeller Cap", 0, "dash50"),
             new Cosmetic(CosKind.Hat, 9, "Flower Crown", 0, "bfly25"),
             new Cosmetic(CosKind.Hat, 10, "Halo", 0, "survivor"),
+            new Cosmetic(CosKind.Hat, 11, "Laurel Wreath", 0, "daily7"),
+            new Cosmetic(CosKind.Hat, 12, "Beanie", 0, "daily1"),
 
             new Cosmetic(CosKind.Glasses, 1, "Round Glasses", 150),
             new Cosmetic(CosKind.Glasses, 2, "Sunglasses", 800),
@@ -131,6 +137,7 @@ namespace Snake3D
             new Cosmetic(CosKind.Glasses, 5, "Monocle", 0, "s500"),
             new Cosmetic(CosKind.Glasses, 6, "Ski Goggles", 0, "marathon"),
             new Cosmetic(CosKind.Glasses, 7, "3D Glasses", 3000),
+            new Cosmetic(CosKind.Glasses, 8, "Aviators", 0, "shield1"),
 
             new Cosmetic(CosKind.Trail, 1, "Leaves", 600),
             new Cosmetic(CosKind.Trail, 2, "Sparkles", 0, "gold1"),
@@ -138,6 +145,7 @@ namespace Snake3D
             new Cosmetic(CosKind.Trail, 4, "Fire", 0, "gold25"),
             new Cosmetic(CosKind.Trail, 5, "Hearts", 4000),
             new Cosmetic(CosKind.Trail, 6, "Rainbow", 0, "len200"),
+            new Cosmetic(CosKind.Trail, 7, "Stars", 0, "power10"),
         };
 
         public static List<Cosmetic> Of(CosKind k)

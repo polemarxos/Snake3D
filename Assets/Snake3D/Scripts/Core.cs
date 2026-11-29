@@ -42,6 +42,7 @@ namespace Snake3D
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
+        public static bool DayNight { get => B("daynight", true); set => SB("daynight", value); }
         public static string PlayerName
         {
             get

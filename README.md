@@ -6,7 +6,9 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 
 ## Features
 - **Smooth 3D steering** with a chase camera (or top-down, in Settings). The body follows the exact path of the head, so it traces every curve.
-- **Classic mode**: gets faster with every apple.
+- **Classic mode**: gets faster with every apple. **Daily challenge**: the same map and goal for everyone each day, with a streak.
+- **Power-ups**: Magnet, Shield, Double Points, Ghost. **Weather** per landscape and a **day/night** cycle.
+- **Online modes**: Free-for-all, Teams 2v2, King of the Hill, Last Snake Standing.
 - **Awards**: 23 achievements. **Wardrobe**: skins, 10 hats, 7 glasses and 6 trails, unlocked by total points or awards (shown to other players online).
 - **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.
 - **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
@@ -46,6 +48,8 @@ Assets/Snake3D/Scripts/
   Snake.cs        movement, path-following body, collisions, death animation
   World.cs        scenery per landscape, obstacle layouts, food, butterflies, particles
   Maps.cs         the 24 maps, 11 landscapes and their props
+  Daily.cs        daily challenge (date-seeded map, layout and goal)
+  GameManager.Weather.cs  weather particles and the day/night light
   MeshKit.cs      low-poly mesh builder (icospheres, cones, trees, rocks, apples...)
   Sfx.cs          synthesised sound effects, ambience and generative music
   Core.cs         boot, save data, skins

@@ -62,6 +62,21 @@ namespace Snake3D
             s.Play();
         }
 
+        AudioSource rainSrc;
+        public void SetRain(bool on)
+        {
+            if (rainSrc == null)
+            {
+                rainSrc = gameObject.AddComponent<AudioSource>();
+                rainSrc.clip = clips["rain"];
+                rainSrc.loop = true;
+                rainSrc.volume = 0.32f;
+            }
+            if (on && !rainSrc.isPlaying) rainSrc.Play();
+            if (!on && rainSrc.isPlaying) rainSrc.Stop();
+            wind.volume = on ? 0.15f : 0.35f;
+        }
+
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
@@ -201,6 +216,15 @@ namespace Snake3D
                     return s;
                 });
             }
+
+            // Rain: bright filtered noise with random drop ticks, seamless loop
+            float rl = 0f;
+            Synth("rain", 5f, t =>
+            {
+                rl += (N() - rl) * 0.35f;
+                float drop = rng.NextDouble() < 0.0006 ? N() * 0.8f : 0f;
+                return rl * 0.55f + drop;
+            }, true);
 
             // Wind: slow-moving filtered noise, seamless loop
             float w = 0f, w2 = 0f;

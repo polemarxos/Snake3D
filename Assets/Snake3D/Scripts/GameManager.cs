@@ -142,19 +142,15 @@ namespace Snake3D
         {
             world.NewLayout(seed, index);
             var b = world.biome;
-            cam.backgroundColor = b.sky;
-            RenderSettings.fogColor = b.sky;
-            RenderSettings.ambientSkyColor = b.ambSky;
-            RenderSettings.ambientEquatorColor = b.ambEq;
-            RenderSettings.ambientGroundColor = b.ambGround;
-            sun.color = b.sun;
-            sun.intensity = b.sunI;
+            SetWeather(PickWeather(b));
+            StoreBaseLight(b);
         }
 
         void StartAttract()
         {
             state = State.Title;
             mode = Mode.Classic;
+            dailyRun = false;
             LoadMap(Random.Range(0, 1 << 20), Maps.Random());
             SpawnSnake(16, true);
             for (int i = 0; i < 4; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
@@ -163,10 +159,14 @@ namespace Snake3D
             Sfx.I.intense = false;
         }
 
-        void StartGame(Mode m)
+        bool dailyRun;
+
+        void StartGame(Mode m, bool daily = false)
         {
             mode = m;
-            LoadMap(Random.Range(0, 1 << 20), Maps.Random());
+            dailyRun = daily;
+            if (daily) LoadMap(Daily.Seed, Daily.Map);
+            else LoadMap(Random.Range(0, 1 << 20), Maps.Random());
             SpawnSnake(8, false);
             snake.speed = 5.2f;
             for (int i = 0; i < 3; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
@@ -175,6 +175,7 @@ namespace Snake3D
             bestBefore = Save.BestAny;
             Run.Reset(false);
             nextButterfly = clock + Random.Range(12f, 20f);
+            powerT = Random.Range(8f, 14f);
             popups.Clear();
             readyT = 1.8f; lastCount = 4;
             touching = false; touchSteer = 0f;
@@ -237,7 +238,10 @@ namespace Snake3D
                     if (mode == Mode.Online) { OnlineTick(dt); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
                     ReadControls(dt);
                     if (!snake.Step(dt)) { Die(); break; }
+                    ShieldFeedback(snake, true);
+                    MagnetPull(snake, dt);
                     CheckEating();
+                    PowerSpawnTick(dt);
                     if (world.butterflies.Count == 0 && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + Random.Range(18f, 32f); }
                     if (combo > 1 && clock - lastEat > 3f) combo = 1;
                     Sfx.I.intense = apples >= 20;
@@ -265,6 +269,8 @@ namespace Snake3D
                 comboPulse = Mathf.Max(0, comboPulse - dt * 2.5f);
             }
             UpdateCamera(dt);
+            if (state != State.Paused) TickWeather(dt);
+            TickDayNight();
         }
 
         void TickAttract(float dt)
@@ -332,12 +338,15 @@ namespace Snake3D
             for (int i = world.foods.Count - 1; i >= 0; i--)
             {
                 var f = world.foods[i];
-                float reach = f.kind == FoodKind.Golden ? 1.05f : 0.9f;
+                bool power = World.IsPower(f.kind);
+                float reach = (f.kind == FoodKind.Golden ? 1.05f : 0.9f) + (snake.magnetT > 0f && !power ? 2.2f : 0f);
                 if ((MathX.XZ(f.pos) - h).magnitude > reach) continue;
+                if (power) { ApplyPower(snake, f.kind, f.pos, true); world.RemoveFood(f); continue; }
                 BumpCombo();
+                int mult = snake.doubleT > 0f ? 2 : 1;
                 if (f.kind == FoodKind.Golden)
                 {
-                    int pts = 50 * combo;
+                    int pts = 50 * combo * mult;
                     score += pts;
                     snake.Grow(4);
                     AddPopup(f.pos, "+" + pts + "  GOLDEN!", Skins.H("FFD54F"), 1.25f);
@@ -349,7 +358,7 @@ namespace Snake3D
                 }
                 else
                 {
-                    int pts = 10 * combo;
+                    int pts = 10 * combo * mult;
                     score += pts;
                     apples++;
                     Save.TotalApples = Save.TotalApples + 1;
@@ -379,16 +388,90 @@ namespace Snake3D
                 if ((MathX.XZ(b.pos) - h).magnitude < 1.15f && b.pos.y < 2f)
                 {
                     BumpCombo();
-                    int pts = 25 * combo;
+                    int pts = 25 * combo * (snake.doubleT > 0f ? 2 : 1);
                     score += pts;
                     snake.Grow(1);
                     AddPopup(b.pos, "+" + pts + "  CAUGHT!", Skins.H("80DEEA"), 1.15f);
                     world.Burst(b.pos, Skins.H("FFFFFF"), 14, 3f, 0.1f);
                     Sfx.I.Play("fly", 0.7f);
                     Stats.Add(Stats.Butterflies);
+                    Run.butterflies++;
                     world.RemoveButterfly(b);
                 }
             }
+        }
+
+        // ---------------- power-ups ----------------
+        float powerT;
+        static readonly FoodKind[] PowerKinds = { FoodKind.Magnet, FoodKind.Shield, FoodKind.Double, FoodKind.Ghost };
+
+        void PowerSpawnTick(float dt)
+        {
+            powerT -= dt;
+            if (powerT > 0f) return;
+            powerT = Random.Range(15f, 24f);
+            if (!world.HasPower()) world.SpawnFood(PowerKinds[Random.Range(0, PowerKinds.Length)], snake, clock);
+        }
+
+        void ApplyPower(Snake s, FoodKind k, Vector3 at, bool mine)
+        {
+            string txt = "";
+            switch (k)
+            {
+                case FoodKind.Magnet: s.magnetT = 10f; txt = "MAGNET!"; break;
+                case FoodKind.Shield: s.shield = true; txt = "SHIELD!"; break;
+                case FoodKind.Double: s.doubleT = 10f; txt = "DOUBLE POINTS!"; break;
+                case FoodKind.Ghost: s.ghostT = 6f; txt = "GHOST!"; break;
+            }
+            world.Burst(at, Skins.H("FFFFFF"), 12, 3f, 0.1f);
+            if (!mine) return;
+            AddPopup(at, txt, Skins.H("80D8FF"), 1.2f);
+            Sfx.I.Play("fly", 0.7f, 0.8f);
+            Stats.Add(Stats.Powers);
+        }
+
+        void ShieldFeedback(Snake s, bool mine)
+        {
+            if (!s.shieldPopped) return;
+            s.shieldPopped = false;
+            world.Burst(s.pos + Vector3.up * 0.4f, Skins.H("4FC3F7"), 16, 3.5f, 0.1f);
+            if (!mine) return;
+            shakeT = 0.25f;
+            Sfx.I.Play("pop", 0.7f, 0.7f);
+            AddPopup(s.pos, "SHIELD SAVED YOU!", Skins.H("4FC3F7"), 1.1f);
+            Stats.Add(Stats.ShieldSaves);
+        }
+
+        /// <summary>Magnet: nearby food drifts toward the head.</summary>
+        void MagnetPull(Snake s, float dt)
+        {
+            if (s.magnetT <= 0f) return;
+            Vector3 head = new Vector3(s.pos.x, 0.45f, s.pos.z);
+            foreach (var f in world.foods)
+            {
+                if (World.IsPower(f.kind)) continue;
+                if ((f.pos - head).sqrMagnitude < 36f) f.pos = Vector3.MoveTowards(f.pos, new Vector3(head.x, f.pos.y, head.z), 7f * dt);
+            }
+        }
+
+        void DrawPowers()
+        {
+            if (snake == null || !snake.alive) return;
+            var st = new GUIStyle(sSmall) { fontSize = F(22), fontStyle = FontStyle.Bold, wordWrap = false };
+            float y = VH - 200;
+            if (snake.magnetT > 0f) PowerRow(ref y, "MAGNET " + Mathf.CeilToInt(snake.magnetT) + "s", Skins.H("E53935"), st);
+            if (snake.doubleT > 0f) PowerRow(ref y, "x2 POINTS " + Mathf.CeilToInt(snake.doubleT) + "s", Skins.H("FFAB00"), st);
+            if (snake.ghostT > 0f) PowerRow(ref y, "GHOST " + Mathf.CeilToInt(snake.ghostT) + "s", Skins.H("9E9E9E"), st);
+            if (snake.shield) PowerRow(ref y, "SHIELD", Skins.H("039BE5"), st);
+        }
+
+        void PowerRow(ref float y, string t, Color c, GUIStyle st)
+        {
+            GUI.color = new Color(c.r, c.g, c.b, 0.85f);
+            GUI.DrawTexture(R(24, y, 210, 40), tBtnSel);
+            GUI.color = Color.white;
+            Label(R(24, y, 210, 40), t, st);
+            y -= 48;
         }
 
         void BumpCombo()
@@ -416,6 +499,15 @@ namespace Snake3D
         {
             if (snake != null) Run.maxLen = Mathf.Max(Run.maxLen, snake.Length);
             Run.score = Mathf.Max(Run.score, score);
+            if (dailyRun && mode == Mode.Classic && !Daily.DoneToday && snake != null && snake.alive &&
+                Daily.Progress(score, apples, snake.Length, Run.butterflies, Run.classicTime) >= Daily.Target)
+            {
+                int streak = Daily.Complete();
+                AddPoints(500);
+                Ach.Toasts.Enqueue("<b>Daily challenge done!</b>\n+500 points  ·  streak " + streak + (streak == 1 ? " day" : " days"));
+                AddPopup(snake.pos, "DAILY DONE!", Skins.H("FFD54F"), 1.4f);
+                now = true;
+            }
             achT -= Time.deltaTime;
             if (!now && achT > 0f) return;
             achT = 1f;
@@ -527,7 +619,8 @@ namespace Snake3D
         void UpdateCamera(float dt)
         {
             if (snake == null) return;
-            Vector3 head = snake.pos;
+            var cs = CamSnake();
+            Vector3 head = cs.pos;
             Vector3 target, look;
             bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
@@ -541,7 +634,7 @@ namespace Snake3D
                 if (state == State.Skins)
                 {
                     // close-up on the head so the hat and glasses show above the wardrobe grid
-                    Vector3 fwd = MathX.Dir(snake.heading);
+                    Vector3 fwd = MathX.Dir(cs.heading);
                     target = head + fwd * 3.2f + Vector3.up * 2.3f + new Vector3(fwd.z, 0, -fwd.x) * 1.2f;
                     look = head + Vector3.down * 1.3f;
                 }
@@ -549,14 +642,14 @@ namespace Snake3D
             }
             else if (Save.TopDown)
             {
-                target = head + new Vector3(0, 19f + Mathf.Min(snake.Length * 0.04f, 5f), -6.5f);
+                target = head + new Vector3(0, 19f + Mathf.Min(cs.Length * 0.04f, 5f), -6.5f);
                 look = head;
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.15f);
             }
             else
             {
-                camYaw = Mathf.LerpAngle(camYaw, snake.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
-                float grow = Mathf.Min(snake.Length * 0.035f, 3.5f);
+                camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
+                float grow = Mathf.Min(cs.Length * 0.035f, 3.5f);
                 Quaternion q = Quaternion.Euler(0, camYaw, 0);
                 target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow);
                 look = head + q * Vector3.forward * 3.2f + Vector3.up * 0.3f;
@@ -572,7 +665,7 @@ namespace Snake3D
                 cam.transform.position += Random.insideUnitSphere * shakeT * 0.6f;
             }
 
-            float fov = snake.boostT > 0f && state == State.Playing ? 70f : 60f;
+            float fov = cs.boostT > 0f && state == State.Playing ? 70f : 60f;
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, MathX.Damp(6f, dt));
         }
 
@@ -704,9 +797,14 @@ namespace Snake3D
             string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>   ·   Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
             Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
 
-            float bw = 480, bh = 104, y = VH - 580;
+            float bw = 480, bh = 100, y = VH - 740;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY CLASSIC")) StartGame(Mode.Classic);
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Gets faster. Don't crash.", sSmall);
+            y += bh + 56;
+            bool dd = Daily.DoneToday;
+            if (Btn(R(cx - bw / 2, y, bw, bh), dd ? "DAILY  DONE" : "DAILY CHALLENGE", dd ? sBtnOff : sBtn)) StartGame(Mode.Classic, true);
+            int stk = Daily.Streak;
+            Label(R(cx - bw / 2 - 60, y + bh + 2, bw + 120, 36), "Today: " + Daily.Text + (stk > 0 ? "  ·  streak " + stk : ""), sSmall);
             y += bh + 56;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ONLINE", sBtnSel)) EnterOnline();
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Up to 4 snakes · add bots", sSmall);
@@ -731,7 +829,8 @@ namespace Snake3D
             for (int t = 0; t < 4; t++)
                 if (Btn(R(px + t * (tw + 10), 150, tw, 70), WardTabs[t], wardTab == t ? sBtnSel : sBtnSmall)) wardTab = t;
 
-            float gy = VH - 170 - 5 * 108 - 10, tileW = (pw - 12) / 2f, tileH = 98;
+            int count = wardTab == 0 ? Skins.All.Length : Cosmetic.Of((CosKind)(wardTab - 1)).Count;
+            float rowS = 100f, tileW = (pw - 12) / 2f, tileH = 90, gy = VH - 160 - Mathf.Ceil(count / 2f) * rowS;
             var name = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(26), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
             var sub = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(19), wordWrap = false, clipping = TextClipping.Clip };
 
@@ -740,7 +839,7 @@ namespace Snake3D
                 for (int i = 0; i < Skins.All.Length; i++)
                 {
                     var sk = Skins.All[i];
-                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * 108, tileW, tileH);
+                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * rowS, tileW, tileH);
                     bool on = Save.Skin == i;
                     if (GUI.Button(r, GUIContent.none, on ? sBtnSel : sk.Unlocked ? sBtn : sBtnOff) && sk.Unlocked && !on)
                     { Sfx.I.Play("ui", 0.5f); Save.Skin = i; SpawnSnake(16, true); }
@@ -762,7 +861,7 @@ namespace Snake3D
                 for (int i = 0; i < list.Count; i++)
                 {
                     var c = list[i];
-                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * 108, tileW, tileH);
+                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * rowS, tileW, tileH);
                     bool on = eq == c.index;
                     if (GUI.Button(r, GUIContent.none, on ? sBtnSel : c.Unlocked ? sBtn : sBtnOff) && c.Unlocked)
                     {
@@ -841,7 +940,7 @@ namespace Snake3D
         void DrawSettings()
         {
             Label(R(0, 60, VW, 90), "SETTINGS", sBig);
-            float bw = 520, cx = VW / 2, y = 220, bh = 104, gap = 128;
+            float bw = 520, cx = VW / 2, y = 200, bh = 94, gap = 112;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Sound: " + (Save.Sound ? "ON" : "OFF"), Save.Sound ? sBtn : sBtnOff)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Music: " + (Save.Music ? "ON" : "OFF"), Save.Music ? sBtn : sBtnOff)) { Save.Music = !Save.Music; Sfx.I.ApplySettings(); }
@@ -851,7 +950,9 @@ namespace Snake3D
             if (Btn(R(cx - bw / 2, y, bw, bh), "Camera: " + (Save.TopDown ? "TOP-DOWN" : "CHASE"))) Save.TopDown = !Save.TopDown;
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Shadows: " + (Save.Shadows ? "ON" : "OFF"), Save.Shadows ? sBtn : sBtnOff)) { Save.Shadows = !Save.Shadows; ApplyShadows(); }
-            y += gap + 20;
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Day & night: " + (Save.DayNight ? "ON" : "OFF"), Save.DayNight ? sBtn : sBtnOff)) { Save.DayNight = !Save.DayNight; ApplyDayNight(dayPhase); }
+            y += gap + 10;
             Label(R(40, y, VW - 80, 160),
                 "Drag left / right to steer\nQuick swipe left / right: sharp 90° turn\nQuick swipe up: dash\n\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
             if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
@@ -859,9 +960,15 @@ namespace Snake3D
 
         void DrawHud()
         {
+            DrawPowers();
             if (mode == Mode.Online) { DrawOnlineHud(); return; }
             Label(R(0, 34, VW, 100), score.ToString(), sBig);
             Label(R(0, 122, VW, 40), "BEST " + Mathf.Max(Save.Best(mode), score), sSmall, Skins.H("FFF59D"));
+            if (dailyRun && snake != null)
+            {
+                string dl = Daily.DoneToday ? "DAILY DONE!" : "DAILY  " + Daily.ProgressText(Daily.Progress(score, apples, snake.Length, Run.butterflies, Run.classicTime));
+                Label(R(VW - 330, 140, 310, 40), dl, new GUIStyle(sSmall) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold }, Skins.H("FFD54F"));
+            }
 
             var left = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(28), fontStyle = FontStyle.Bold };
             Label(R(28, 42, 260, 40), "Apples " + apples, left);
@@ -917,7 +1024,7 @@ namespace Snake3D
             Label(R(0, VH * 0.25f, VW, 110), "PAUSED", sBig);
             float bw = 440, cx = VW / 2, y = VH * 0.25f + 180;
             if (Btn(R(cx - bw / 2, y, bw, 104), "RESUME")) state = State.Playing;
-            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode);
+            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode, dailyRun);
             if (Btn(R(cx - bw / 2, y + 260, bw, 104), "MENU")) StartAttract();
         }
 
@@ -941,7 +1048,7 @@ namespace Snake3D
                 GUI.Label(R(px + 20, top + 350, pw - 40, 90), unlockMsg, u);
             }
             float bw = 440, cx = VW / 2, y = top + 520;
-            if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode);
+            if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode, dailyRun);
             if (Btn(R(cx - bw / 2, y + 136, bw, 100), "MENU")) StartAttract();
         }
 

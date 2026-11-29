@@ -10,7 +10,7 @@ namespace Snake3D
         public Obstacle(Vector2 p, float r) { this.p = p; this.r = r; }
     }
 
-    public enum FoodKind { Apple, Golden, Orb }
+    public enum FoodKind { Apple, Golden, Orb, Magnet, Shield, Double, Ghost }
 
     public class Food
     {
@@ -51,6 +51,7 @@ namespace Snake3D
         Transform layoutRoot, cloudRoot;
         readonly List<Transform> clouds = new List<Transform>();
         Mesh appleMesh, goldMesh, bitMesh, wingMesh, bodyMesh, orbMesh;
+        Mesh[] powerMesh = new Mesh[4];
         int nextFoodId = 1;
         readonly List<Bit> bits = new List<Bit>();
         MaterialPropertyBlock mpb;
@@ -68,6 +69,28 @@ namespace Snake3D
             mb = new MB(); Kit.Apple(mb, Matrix4x4.identity, true); goldMesh = mb.Build("golden");
             bitMesh = Kit.Sphere(0, 0.2f, 3, 0.15f);
             orbMesh = Kit.Sphere(1, 0.05f, 21, 0.1f);
+            // power-ups: magnet, shield, double points, ghost
+            mb = new MB();
+            Kit.Box(mb, Matrix4x4.TRS(new Vector3(-0.2f, 0.05f, 0), Quaternion.identity, Vector3.one), new Vector3(0.13f, 0.4f, 0.13f), Skins.H("E53935"));
+            Kit.Box(mb, Matrix4x4.TRS(new Vector3(0.2f, 0.05f, 0), Quaternion.identity, Vector3.one), new Vector3(0.13f, 0.4f, 0.13f), Skins.H("E53935"));
+            Kit.Box(mb, Matrix4x4.TRS(new Vector3(0, -0.2f, 0), Quaternion.identity, Vector3.one), new Vector3(0.53f, 0.13f, 0.13f), Skins.H("E53935"));
+            Kit.Box(mb, Matrix4x4.TRS(new Vector3(-0.2f, 0.3f, 0), Quaternion.identity, Vector3.one), new Vector3(0.14f, 0.1f, 0.14f), Skins.H("E0E0E0"));
+            Kit.Box(mb, Matrix4x4.TRS(new Vector3(0.2f, 0.3f, 0), Quaternion.identity, Vector3.one), new Vector3(0.14f, 0.1f, 0.14f), Skins.H("E0E0E0"));
+            powerMesh[0] = mb.Build("magnet");
+            mb = new MB();
+            Kit.Ico(mb, Matrix4x4.Scale(Vector3.one * 0.3f), 1, Skins.H("4FC3F7"), 0.02f, 0.1f, 5);
+            Kit.Ico(mb, Matrix4x4.TRS(new Vector3(0, 0, 0.22f), Quaternion.identity, new Vector3(0.14f, 0.18f, 0.08f)), 1, Color.white, 0f, 0.05f, 6);
+            powerMesh[1] = mb.Build("shieldItem");
+            mb = new MB();
+            CosMeshes.Star(mb, Matrix4x4.identity, 0.42f, Skins.H("FFD600"));
+            Kit.Box(mb, Matrix4x4.identity, new Vector3(0.18f, 0.18f, 0.08f), Skins.H("FFAB00"));
+            powerMesh[2] = mb.Build("double");
+            mb = new MB();
+            Kit.Ico(mb, Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(0.3f, 0.38f, 0.3f)), 1, Color.white, 0.03f, 0.05f, 7);
+            Kit.Cone(mb, Matrix4x4.TRS(new Vector3(0, -0.36f, 0), Quaternion.identity, Vector3.one), 8, 0.3f, 0.3f, 0.12f, Color.white, 0.05f, 8);
+            Kit.Ico(mb, Matrix4x4.TRS(new Vector3(-0.1f, 0.08f, 0.26f), Quaternion.identity, Vector3.one * 0.06f), 0, Skins.H("212121"), 0f, 0f, 9);
+            Kit.Ico(mb, Matrix4x4.TRS(new Vector3(0.1f, 0.08f, 0.26f), Quaternion.identity, Vector3.one * 0.06f), 0, Skins.H("212121"), 0f, 0f, 9);
+            powerMesh[3] = mb.Build("ghost");
 
             mb = new MB();
             mb.Tri(Matrix4x4.identity, Vector3.zero, new Vector3(0.38f, 0, 0.18f), new Vector3(0.3f, 0, -0.12f), Color.white, Vector3.up);
@@ -119,6 +142,7 @@ namespace Snake3D
         // ---------------- static scenery ----------------
         public Biome biome;
         public MapDef map;
+        public float foodGlow;
         int builtBiome = -1;
         Transform sceneryRoot;
 
@@ -550,16 +574,26 @@ namespace Snake3D
         public Food SpawnFoodAt(FoodKind kind, int id, Vector2 p, float now, Color orbColor)
         {
             if (id >= nextFoodId) nextFoodId = id + 1;
-            Mesh mesh = kind == FoodKind.Golden ? goldMesh : kind == FoodKind.Orb ? orbMesh : appleMesh;
+            bool power = IsPower(kind);
+            Mesh mesh = kind == FoodKind.Golden ? goldMesh : kind == FoodKind.Orb ? orbMesh : power ? powerMesh[(int)kind - (int)FoodKind.Magnet] : appleMesh;
             var go = MakeObj(kind.ToString(), mesh, layoutRoot != null ? layoutRoot : transform);
-            float y = kind == FoodKind.Orb ? 0.3f : 0.45f;
-            var food = new Food { id = id, kind = kind, t = go.transform, pos = new Vector3(p.x, y, p.y), born = now, life = kind == FoodKind.Golden ? 9f : kind == FoodKind.Orb ? 25f : 0f, phase = Rand(0, 6f) };
+            float y = kind == FoodKind.Orb ? 0.3f : power ? 0.65f : 0.45f;
+            var food = new Food { id = id, kind = kind, t = go.transform, pos = new Vector3(p.x, y, p.y), born = now, life = kind == FoodKind.Golden ? 9f : kind == FoodKind.Orb ? 25f : power ? 12f : 0f, phase = Rand(0, 6f) };
             go.transform.position = food.pos;
             if (kind == FoodKind.Golden) Tint(go.GetComponent<Renderer>(), Color.white, 0.35f);
+            if (power) Tint(go.GetComponent<Renderer>(), Color.white, 0.3f);
             if (kind == FoodKind.Orb) { Tint(go.GetComponent<Renderer>(), orbColor, 0.5f); go.transform.localScale = Vector3.one * 0.3f; }
             foods.Add(food);
             if (kind != FoodKind.Orb) Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f, 0.12f);
             return food;
+        }
+
+        public static bool IsPower(FoodKind k) => k >= FoodKind.Magnet;
+
+        public bool HasPower()
+        {
+            foreach (var f in foods) if (IsPower(f.kind)) return true;
+            return false;
         }
 
         public Food FoodById(int id)
@@ -676,6 +710,7 @@ namespace Snake3D
                 f.t.localScale = Vector3.one * s;
                 f.t.position = f.pos + Vector3.up * (Mathf.Sin(now * 2.5f + f.phase) * 0.12f);
                 f.t.rotation = Quaternion.Euler(0, now * 60f + f.phase * 50f, 0);
+                if (f.kind == FoodKind.Apple && foodGlow > 0.01f) Tint(f.t.GetComponent<Renderer>(), Color.white, foodGlow);
                 if (f.life > 0)
                 {
                     float left = f.life - age;
