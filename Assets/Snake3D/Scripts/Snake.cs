@@ -1,0 +1,283 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Snake3D
+{
+    /// <summary>
+    /// Smooth-steering snake. The head moves freely; body segments follow the exact path the head
+    /// travelled, spaced evenly along it, so the body traces every curve like a real snake.
+    /// </summary>
+    public class Snake : MonoBehaviour
+    {
+        public const float Spacing = 0.4f;
+        public const float SegR = 0.4f;
+        public const float TurnRate = 3.1f; // rad/s at full steer
+
+        public World world;
+        public float heading;
+        public Vector3 pos;
+        public float speed = 5.5f;
+        public float steer;          // -1..1, continuous input
+        public float flick;          // remaining radians of a queued swipe turn
+        public float boostT, boostCD;
+        public bool alive = true;
+        public bool ghost;           // Zen: no self collision, walls deflect
+
+        public Vector2 HeadXZ => new Vector2(pos.x, pos.z);
+        public int Length => segs.Count + 1;
+
+        readonly List<Vector3> path = new List<Vector3>();
+        readonly List<Transform> segs = new List<Transform>();
+        readonly List<Renderer> segR = new List<Renderer>();
+        readonly List<Vector3> segPos = new List<Vector3>();
+        readonly List<float> bulges = new List<float>();
+        Transform head, tongue;
+        Renderer headR;
+        Mesh segMesh;
+        static Mesh sharedSeg;
+        Skin skin;
+        float tongueT, nextTongue = 1f, time;
+
+        public void Build(World w, Skin s, Vector3 start, float startHeading, int length)
+        {
+            world = w; skin = s; pos = start; heading = startHeading;
+            if (sharedSeg == null) sharedSeg = Kit.Sphere(1, 0.04f, 11, 0.12f);
+            segMesh = sharedSeg;
+
+            // Head: slightly flattened, elongated low-poly sphere with eyes and a tongue
+            var hmb = new MB();
+            Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, 0, 0.05f), Quaternion.identity, new Vector3(0.52f, 0.4f, 0.66f)), 1, Color.white, 0.03f, 0.1f, 4);
+            Kit.Ico(hmb, Matrix4x4.TRS(new Vector3(0, -0.06f, 0.42f), Quaternion.identity, new Vector3(0.36f, 0.24f, 0.36f)), 1, Color.white, 0.02f, 0.1f, 5);
+            var hgo = world.MakeObj("Head", hmb.Build("head"), transform);
+            head = hgo.transform;
+            headR = hgo.GetComponent<Renderer>();
+
+            var emb = new MB();
+            for (int sgn = -1; sgn <= 1; sgn += 2)
+            {
+                Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.27f * sgn, 0.2f, 0.3f), Quaternion.identity, Vector3.one * 0.15f), 1, Color.white, 0f, 0.03f, 6);
+                Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.32f * sgn, 0.24f, 0.39f), Quaternion.identity, Vector3.one * 0.085f), 1, Skins.H("151515"), 0f, 0f, 7);
+                Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.33f * sgn, 0.29f, 0.45f), Quaternion.identity, Vector3.one * 0.03f), 0, Color.white, 0f, 0f, 8);
+                Kit.Ico(emb, Matrix4x4.TRS(new Vector3(0.08f * sgn, 0.0f, 0.77f), Quaternion.identity, Vector3.one * 0.025f), 0, Skins.H("202020"), 0f, 0f, 9);
+            }
+            world.MakeObj("Eyes", emb.Build("eyes"), head, false);
+
+            var tmb = new MB();
+            Kit.Box(tmb, Matrix4x4.TRS(new Vector3(0, 0, 0.2f), Quaternion.identity, Vector3.one), new Vector3(0.05f, 0.015f, 0.4f), Skins.H("E53950"));
+            Kit.Box(tmb, Matrix4x4.TRS(new Vector3(0.04f, 0, 0.44f), Quaternion.Euler(0, 30, 0), Vector3.one), new Vector3(0.03f, 0.015f, 0.12f), Skins.H("E53950"));
+            Kit.Box(tmb, Matrix4x4.TRS(new Vector3(-0.04f, 0, 0.44f), Quaternion.Euler(0, -30, 0), Vector3.one), new Vector3(0.03f, 0.015f, 0.12f), Skins.H("E53950"));
+            tongue = world.MakeObj("Tongue", tmb.Build("tongue"), head, false).transform;
+            tongue.localPosition = new Vector3(0, -0.08f, 0.5f);
+            tongue.localScale = new Vector3(1, 1, 0.01f);
+
+            // Lay a straight trail behind the start so the body appears stretched out
+            Vector3 back = -MathX.Dir(heading);
+            float trail = length * Spacing + 2f;
+            for (float d = trail; d > 0f; d -= 0.1f) path.Add(pos + back * d);
+            path.Add(pos);
+
+            for (int i = 0; i < length - 1; i++) AddSeg();
+            Layout(0f);
+        }
+
+        void AddSeg()
+        {
+            var go = world.MakeObj("Seg", segMesh, transform);
+            if (segs.Count > 0) go.transform.position = segs[segs.Count - 1].position;
+            else go.transform.position = pos;
+            segs.Add(go.transform);
+            segR.Add(go.GetComponent<Renderer>());
+            segPos.Add(go.transform.position);
+        }
+
+        public void Grow(int n)
+        {
+            for (int i = 0; i < n; i++) AddSeg();
+            bulges.Add(0f);
+        }
+
+        public void Boost()
+        {
+            if (boostCD > 0f || !alive) return;
+            boostT = 1.3f;
+            boostCD = 3.5f;
+        }
+
+        public float CurrentSpeed => speed * (boostT > 0f ? 1.75f : 1f);
+
+        /// <summary>Moves the snake one step. Returns false when it crashed this frame.</summary>
+        public bool Step(float dt)
+        {
+            time += dt;
+            if (!alive) return false;
+            boostT -= dt; boostCD -= dt;
+
+            if (Mathf.Abs(flick) > 0.0001f)
+            {
+                float s = Mathf.Sign(flick), d = Mathf.Min(Mathf.Abs(flick), TurnRate * 1.35f * dt);
+                heading += s * d; flick -= s * d;
+            }
+            heading += Mathf.Clamp(steer, -1f, 1f) * TurnRate * dt;
+
+            Vector3 dir = MathX.Dir(heading);
+            Vector3 next = pos + dir * CurrentSpeed * dt;
+            Vector2 n2 = new Vector2(next.x, next.z);
+
+            // collisions
+            bool crashed = false;
+            if (n2.magnitude > World.R - 0.6f)
+            {
+                if (ghost) { Deflect(-n2.normalized); next = pos; }
+                else crashed = true;
+            }
+            int hit = world.HitObstacle(n2, 0.38f);
+            if (hit >= 0)
+            {
+                if (ghost) { Deflect((n2 - world.obstacles[hit].p).normalized); next = pos; }
+                else crashed = true;
+            }
+            if (!ghost && BitesSelf(n2)) crashed = true;
+
+            if (crashed) { alive = false; return false; }
+
+            pos = next;
+            if ((path[path.Count - 1] - pos).sqrMagnitude > 0.01f) path.Add(pos);
+            else path[path.Count - 1] = pos;
+            Layout(dt);
+            return true;
+        }
+
+        void Deflect(Vector2 normal)
+        {
+            Vector2 d = new Vector2(Mathf.Sin(heading), Mathf.Cos(heading));
+            if (Vector2.Dot(d, normal) >= 0f) return;
+            Vector2 r = Vector2.Reflect(d, normal);
+            heading = Mathf.Atan2(r.x, r.y);
+            flick = 0f;
+        }
+
+        bool BitesSelf(Vector2 p)
+        {
+            for (int i = 6; i < segPos.Count; i++)
+            {
+                Vector2 s = new Vector2(segPos[i].x, segPos[i].z);
+                if ((s - p).sqrMagnitude < 0.36f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>True when point p is on the body (used to keep food off the snake).</summary>
+        public bool Touches(Vector2 p, float r)
+        {
+            for (int i = 0; i < segPos.Count; i++)
+                if ((new Vector2(segPos[i].x, segPos[i].z) - p).sqrMagnitude < r * r) return true;
+            return false;
+        }
+
+        /// <summary>True when point p is near the body or head (AI look-ahead).</summary>
+        public bool NearBody(Vector2 p, float r, int fromSeg)
+        {
+            for (int i = fromSeg; i < segPos.Count; i++)
+                if ((new Vector2(segPos[i].x, segPos[i].z) - p).sqrMagnitude < r * r) return true;
+            return false;
+        }
+
+        void Layout(float dt)
+        {
+            int N = segs.Count;
+            float want = Spacing, acc = 0f;
+            Vector3 prev = pos;
+            int k = 0, j = path.Count - 1;
+            for (; j >= 0 && k < N; j--)
+            {
+                Vector3 p = path[j];
+                float d = Vector3.Distance(prev, p);
+                if (d < 1e-5f) continue;
+                while (k < N && acc + d >= want)
+                {
+                    segPos[k] = Vector3.Lerp(prev, p, (want - acc) / d);
+                    k++; want += Spacing;
+                }
+                acc += d; prev = p;
+            }
+            for (; k < N; k++) segPos[k] = prev;
+            if (j > 2) path.RemoveRange(0, j - 1);
+
+            // bulges travel down the body after a meal
+            for (int b = bulges.Count - 1; b >= 0; b--)
+            {
+                bulges[b] += dt * 22f;
+                if (bulges[b] > N + 3) bulges.RemoveAt(b);
+            }
+
+            float tail = Mathf.Min(8, N);
+            for (int i = 0; i < N; i++)
+            {
+                Vector3 p = segPos[i];
+                Vector3 ahead = i == 0 ? pos : segPos[i - 1];
+                Vector3 fwd = ahead - p; fwd.y = 0;
+                if (fwd.sqrMagnitude < 1e-6f) fwd = MathX.Dir(heading);
+                fwd.Normalize();
+                Vector3 side = new Vector3(fwd.z, 0, -fwd.x);
+
+                float r = SegR;
+                float fromEnd = N - 1 - i;
+                if (fromEnd < tail) r *= Mathf.Lerp(0.38f, 1f, fromEnd / tail);
+                if (i < 3) r *= Mathf.Lerp(0.88f, 1f, i / 3f); // neck
+                float bulge = 0f;
+                foreach (var bb in bulges) bulge = Mathf.Max(bulge, 1f - Mathf.Abs(i - bb) / 2.2f);
+                r *= 1f + Mathf.Max(0, bulge) * 0.35f;
+
+                float wig = Mathf.Sin(i * 0.55f - time * 9f) * 0.08f * Mathf.Clamp01(i / 4f);
+                Vector3 wp = p + side * wig;
+                wp.y = r * 0.92f;
+                var t = segs[i];
+                t.position = wp;
+                t.rotation = Quaternion.LookRotation(fwd);
+                t.localScale = new Vector3(r, r * 0.9f, r * 1.2f) * 2f;
+            }
+
+            head.position = new Vector3(pos.x, 0.42f, pos.z);
+            Vector3 hf = MathX.Dir(heading);
+            head.rotation = Quaternion.LookRotation(hf) * Quaternion.Euler(0, 0, -Mathf.Clamp(steer + flick, -1, 1) * 8f);
+
+            // tongue flick
+            tongueT -= dt;
+            nextTongue -= dt;
+            if (nextTongue <= 0f) { tongueT = 0.35f; nextTongue = 1.2f + Random.value * 2f; }
+            float tz = tongueT > 0 ? Mathf.Sin((0.35f - tongueT) / 0.35f * Mathf.PI) : 0f;
+            tongue.localScale = new Vector3(1, 1, Mathf.Max(0.01f, tz));
+        }
+
+        public void Recolor(float t)
+        {
+            world.Tint(headR, skin.Seg(0, t) * 1.05f);
+            for (int i = 0; i < segR.Count; i++) world.Tint(segR[i], skin.Seg(i + 1, t));
+        }
+
+        // ---------------- death ----------------
+        int popped;
+        float popTimer;
+
+        public void ResetPop() { popped = 0; popTimer = 0.45f; }
+
+        /// <summary>After death, pops the body segments one by one into bits. Returns true while popping.</summary>
+        public bool PopStep(float dt, float t, out Vector3 poppedAt)
+        {
+            poppedAt = Vector3.zero;
+            popTimer -= dt;
+            if (popped >= segs.Count) return false;
+            if (popTimer > 0f) return true;
+            popTimer = Mathf.Lerp(0.07f, 0.02f, segs.Count / 120f);
+            var s = segs[popped];
+            poppedAt = s.position;
+            world.Burst(s.position, skin.Seg(popped + 1, t), 3, 2.4f, 0.14f);
+            s.gameObject.SetActive(false);
+            popped++;
+            return true;
+        }
+
+        public Vector3 SegPos(int i) => segPos[i];
+        public int SegCount => segPos.Count;
+    }
+}

@@ -1,0 +1,483 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Snake3D
+{
+    public struct Obstacle
+    {
+        public Vector2 p;
+        public float r;
+        public Obstacle(Vector2 p, float r) { this.p = p; this.r = r; }
+    }
+
+    public enum FoodKind { Apple, Golden }
+
+    public class Food
+    {
+        public FoodKind kind;
+        public Transform t;
+        public Vector3 pos;
+        public float born, life; // life <= 0 means forever
+        public float phase;
+    }
+
+    public class Butterfly
+    {
+        public Transform t, wl, wr;
+        public Vector3 pos, vel, target;
+        public float born, phase;
+        public bool leaving;
+    }
+
+    public class Bit
+    {
+        public Transform t;
+        public Vector3 vel, spin;
+        public float life, max, size;
+        public bool on;
+    }
+
+    /// <summary>The meadow: terrain, scenery, obstacles, food, butterflies and particle bits.</summary>
+    public class World : MonoBehaviour
+    {
+        public const float R = 30f; // playable radius
+
+        public Material mat;
+        public readonly List<Obstacle> obstacles = new List<Obstacle>();
+        public readonly List<Food> foods = new List<Food>();
+        public readonly List<Butterfly> butterflies = new List<Butterfly>();
+
+        Transform layoutRoot, cloudRoot;
+        readonly List<Transform> clouds = new List<Transform>();
+        Mesh appleMesh, goldMesh, bitMesh, wingMesh, bodyMesh;
+        readonly List<Bit> bits = new List<Bit>();
+        MaterialPropertyBlock mpb;
+        System.Random rng = new System.Random(7);
+
+        public void Init()
+        {
+            var sh = Resources.Load<Shader>("LowPoly");
+            if (sh == null) sh = Shader.Find("Snake3D/LowPoly");
+            if (sh == null) sh = Shader.Find("Diffuse");
+            mat = new Material(sh) { enableInstancing = true };
+            mpb = new MaterialPropertyBlock();
+
+            var mb = new MB(); Kit.Apple(mb, Matrix4x4.identity, false); appleMesh = mb.Build("apple");
+            mb = new MB(); Kit.Apple(mb, Matrix4x4.identity, true); goldMesh = mb.Build("golden");
+            bitMesh = Kit.Sphere(0, 0.2f, 3, 0.15f);
+
+            mb = new MB();
+            mb.Tri(Matrix4x4.identity, Vector3.zero, new Vector3(0.38f, 0, 0.18f), new Vector3(0.3f, 0, -0.12f), Color.white, Vector3.up);
+            mb.Tri(Matrix4x4.identity, Vector3.zero, new Vector3(0.24f, 0, -0.14f), new Vector3(0.1f, 0, -0.3f), Color.white * 0.85f, Vector3.up);
+            wingMesh = mb.Build("wing");
+            mb = new MB(); Kit.Cone(mb, Matrix4x4.TRS(new Vector3(0, 0, -0.15f), Quaternion.Euler(90, 0, 0), Vector3.one), 4, 0.03f, 0.02f, 0.3f, Skins.H("2B2B2B")); bodyMesh = mb.Build("bfly");
+
+            for (int i = 0; i < 160; i++)
+            {
+                var go = MakeObj("bit", bitMesh, transform);
+                go.SetActive(false);
+                bits.Add(new Bit { t = go.transform });
+            }
+
+            BuildScenery();
+        }
+
+        public GameObject MakeObj(string name, Mesh mesh, Transform parent, bool shadows = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            return go;
+        }
+
+        public void Tint(Renderer r, Color c, float emission = 0f)
+        {
+            mpb.SetColor("_Color", c);
+            mpb.SetFloat("_Emission", emission);
+            r.SetPropertyBlock(mpb);
+        }
+
+        float Rand() => (float)rng.NextDouble();
+        float Rand(float a, float b) => a + (b - a) * Rand();
+
+        static float Hills(float x, float z)
+        {
+            float r = Mathf.Sqrt(x * x + z * z);
+            float edge = Mathf.Clamp01((r - (R + 4f)) / 30f);
+            float n = Mathf.PerlinNoise(x * 0.045f + 10f, z * 0.045f + 3f) * 6f + Mathf.PerlinNoise(x * 0.12f, z * 0.12f) * 1.5f;
+            float pd = new Vector2(x - PondCenter.x, z - PondCenter.z).magnitude;
+            float pondFlat = Mathf.Clamp01((pd - 9f) / 10f);
+            return edge * edge * n * 1.6f * pondFlat + Mathf.PerlinNoise(x * 0.3f, z * 0.3f) * 0.06f - 0.03f;
+        }
+
+        // ---------------- static scenery ----------------
+        void BuildScenery()
+        {
+            var root = new GameObject("Scenery").transform;
+            root.SetParent(transform, false);
+
+            // Terrain
+            var g = new MB();
+            float ext = 130f, step = 2.6f;
+            Color g1 = Skins.H("78C04A"), g2 = Skins.H("9AD15A"), g3 = Skins.H("5FA63E");
+            for (float x = -ext; x < ext; x += step)
+                for (float z = -ext; z < ext; z += step)
+                {
+                    if (x * x + z * z > (ext + 4) * (ext + 4)) continue;
+                    Vector3 a = new Vector3(x, Hills(x, z), z), b = new Vector3(x + step, Hills(x + step, z), z);
+                    Vector3 c = new Vector3(x + step, Hills(x + step, z + step), z + step), d = new Vector3(x, Hills(x, z + step), z + step);
+                    float nz = Mathf.PerlinNoise(x * 0.08f, z * 0.08f);
+                    Color ca = Color.Lerp(g3, g2, nz) * (0.92f + Rand() * 0.08f);
+                    Color cb = Color.Lerp(g1, g2, nz) * (0.92f + Rand() * 0.08f);
+                    ca.a = cb.a = 1f;
+                    g.Tri(Matrix4x4.identity, a, c, b, ca, Vector3.up);
+                    g.Tri(Matrix4x4.identity, a, d, c, cb, Vector3.up);
+                }
+            var ground = MakeObj("Ground", g.Build("ground"), root, false);
+
+            // Dirt ring just inside the hedge, so the edge reads clearly
+            var ring = new MB();
+            int segs = 96;
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = i * Mathf.PI * 2 / segs, a1 = (i + 1) * Mathf.PI * 2 / segs;
+                Vector3 i0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)), i1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                Color dc = Skins.H("C8A26B") * (0.9f + Rand() * 0.1f); dc.a = 1;
+                Vector3 y = Vector3.up * 0.03f;
+                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, dc, Vector3.up);
+                ring.Tri(Matrix4x4.identity, i0 * (R - 0.9f) + y, i1 * (R + 0.4f) + y, i0 * (R + 0.4f) + y, dc, Vector3.up);
+            }
+            MakeObj("Path", ring.Build("path"), root, false);
+
+            // Hedge of bushes around the arena + little fence posts
+            var hedge = new MB();
+            int bushes = 130;
+            for (int i = 0; i < bushes; i++)
+            {
+                float a = i * Mathf.PI * 2 / bushes + Rand(-0.01f, 0.01f);
+                Vector3 p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (R + 1.1f + Rand(-0.2f, 0.4f));
+                Kit.Bush(hedge, Kit.TRS(p, Rand(0, 360), Rand(0.9f, 1.3f)), 100 + i);
+            }
+            MakeObj("Hedge", hedge.Build("hedge"), root);
+
+            // Grass and flowers
+            var gr = new MB();
+            for (int i = 0; i < 2600; i++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * 75f;
+                Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
+                if (rr < 2.5f || InPond(p, 0.5f)) continue;
+                p.y = Hills(p.x, p.z);
+                Kit.Grass(gr, p, 1000 + i, Skins.H("5EA83C"));
+            }
+            for (int i = 0; i < 450; i++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * 55f;
+                Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
+                p.y = Hills(p.x, p.z);
+                Kit.Flower(gr, p, 5000 + i);
+            }
+            MakeObj("Grass", gr.Build("grass"), root, false);
+
+            // Forest outside the hedge
+            var forest = new MB();
+            for (int i = 0; i < 260; i++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 4f, 105f);
+                Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
+                if (InPond(p, 3f)) continue;
+                p.y = Hills(p.x, p.z) - 0.1f;
+                float s = Rand(1f, 1.8f) * (1f + (rr - R) / 90f);
+                if (Rand() < 0.55f) Kit.PineTree(forest, Kit.TRS(p, Rand(0, 360), s), 200 + i);
+                else Kit.RoundTree(forest, Kit.TRS(p, Rand(0, 360), s), 200 + i);
+            }
+            for (int i = 0; i < 40; i++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(R + 3f, 80f);
+                Vector3 p = new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr);
+                p.y = Hills(p.x, p.z);
+                Kit.Rock(forest, Kit.TRS(p, 0, 1), 700 + i, Rand(0.6f, 2.2f));
+            }
+            MakeObj("Forest", forest.Build("forest"), root);
+
+            // Pond
+            var pond = new MB();
+            Vector3 pc = PondCenter;
+            for (int i = 0; i < 14; i++)
+            {
+                float a0 = i * Mathf.PI * 2 / 14, a1 = (i + 1) * Mathf.PI * 2 / 14;
+                float r0 = 7f + Mathf.Sin(i * 1.7f) * 0.8f, r1 = 7f + Mathf.Sin((i + 1) * 1.7f) * 0.8f;
+                Vector3 c0 = pc + new Vector3(Mathf.Cos(a0) * r0, 0, Mathf.Sin(a0) * r0 * 0.7f), c1 = pc + new Vector3(Mathf.Cos(a1) * r1, 0, Mathf.Sin(a1) * r1 * 0.7f);
+                Color wc = Color.Lerp(Skins.H("3FA7D6"), Skins.H("5BC0EB"), Rand());
+                pond.Tri(Matrix4x4.identity, pc, c0, c1, wc, Vector3.up);
+                Kit.Rock(pond, Kit.TRS(c0 + (c0 - pc).normalized * 0.4f - Vector3.up * 0.25f, 0, 1), 900 + i, Rand(0.4f, 0.8f));
+            }
+            for (int i = 0; i < 5; i++) // lily pads
+            {
+                Vector3 lp = pc + new Vector3(Rand(-4, 4), 0.02f, Rand(-2.5f, 2.5f));
+                Kit.Cone(pond, Kit.TRS(lp, Rand(0, 360), 1), 7, 0.45f, 0.45f, 0.02f, Skins.H("4CAF50"));
+            }
+            var pondGo = MakeObj("Pond", pond.Build("pond"), root, false);
+            pondGo.transform.position = new Vector3(0, 0.06f, 0);
+
+            // Mountains on the horizon
+            var mtn = new MB();
+            for (int i = 0; i < 26; i++)
+            {
+                float a = i * Mathf.PI * 2 / 26 + Rand(-0.08f, 0.08f), rr = Rand(150f, 175f);
+                Vector3 p = new Vector3(Mathf.Cos(a) * rr, -2f, Mathf.Sin(a) * rr);
+                float h = Rand(28f, 55f), rad = Rand(22f, 34f);
+                Color mc = Color.Lerp(Skins.H("6E8FA3"), Skins.H("8AA6A0"), Rand());
+                Kit.Cone(mtn, Kit.TRS(p, Rand(0, 360), 1), 7, rad, 0f, h, mc, 0.12f, 50 + i, false);
+                if (h > 38f) Kit.Cone(mtn, Kit.TRS(p + Vector3.up * h * 0.72f, Rand(0, 360), 1), 7, rad * 0.29f, 0f, h * 0.29f, Color.white, 0.05f, 80 + i, true);
+            }
+            MakeObj("Mountains", mtn.Build("mountains"), root, false);
+
+            // Clouds
+            cloudRoot = new GameObject("Clouds").transform;
+            cloudRoot.SetParent(transform, false);
+            for (int i = 0; i < 12; i++)
+            {
+                var cmb = new MB();
+                Kit.Cloud(cmb, Matrix4x4.identity, 300 + i);
+                var c = MakeObj("Cloud", cmb.Build("cloud"), cloudRoot, false);
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(20f, 120f);
+                c.transform.position = new Vector3(Mathf.Cos(a) * rr, Rand(26f, 38f), Mathf.Sin(a) * rr);
+                c.transform.rotation = Quaternion.Euler(0, Rand(0, 360), 0);
+                c.transform.localScale = Vector3.one * Rand(1.2f, 2.2f);
+                clouds.Add(c.transform);
+            }
+        }
+
+        static readonly Vector3 PondCenter = new Vector3(-48f, 0f, 30f);
+        static bool InPond(Vector3 p, float margin) => Vector2.Distance(new Vector2(p.x, p.z), new Vector2(PondCenter.x, PondCenter.z)) < 8f + margin;
+
+        // ---------------- per-game layout ----------------
+        public void NewLayout(int seed)
+        {
+            rng = new System.Random(seed);
+            if (layoutRoot != null) Destroy(layoutRoot.gameObject);
+            layoutRoot = new GameObject("Layout").transform;
+            layoutRoot.SetParent(transform, false);
+            obstacles.Clear();
+            ClearFood();
+            ClearButterflies();
+
+            var mb = new MB();
+            int trees = 9 + rng.Next(5), rocks = 7 + rng.Next(4), logs = 2 + rng.Next(2);
+            int attempts = 0;
+            for (int i = 0; i < trees + rocks + logs && attempts < 600; attempts++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Rand(7f, R - 4f);
+                Vector2 p = new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr);
+                bool ok = true;
+                foreach (var o in obstacles) if (Vector2.Distance(o.p, p) < o.r + 5f) { ok = false; break; }
+                if (!ok) continue;
+                Vector3 w = new Vector3(p.x, 0, p.y);
+                int seedObj = rng.Next(100000);
+                if (i < trees)
+                {
+                    if (Rand() < 0.5f) Kit.PineTree(mb, Kit.TRS(w, Rand(0, 360), 1.15f), seedObj);
+                    else Kit.RoundTree(mb, Kit.TRS(w, Rand(0, 360), 1.15f), seedObj);
+                    obstacles.Add(new Obstacle(p, 0.55f));
+                }
+                else if (i < trees + rocks)
+                {
+                    float s = Rand(0.8f, 1.6f);
+                    Kit.Rock(mb, Kit.TRS(w, 0, 1), seedObj, s);
+                    obstacles.Add(new Obstacle(p, s * 0.9f));
+                    if (s > 1f) obstacles.Add(new Obstacle(p + RotXZ(new Vector2(s * 0.8f, -s * 0.3f), 0), s * 0.4f));
+                }
+                else
+                {
+                    // fallen log: a row of collision circles
+                    float yaw = Rand(0, 180), len = Rand(3f, 4.5f);
+                    Vector3 axis = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+                    Kit.Cone(mb, Matrix4x4.TRS(w + Vector3.up * 0.35f - axis * len * 0.5f, Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.38f, 0.34f, len, Skins.H("8B5E3C"), 0.12f, seedObj);
+                    Kit.Cone(mb, Matrix4x4.TRS(w + Vector3.up * 0.35f + axis * (len * 0.5f - 0.02f), Quaternion.FromToRotation(Vector3.up, axis), Vector3.one), 7, 0.3f, 0.3f, 0.05f, Skins.H("D9B48A"), 0.05f, seedObj);
+                    for (float s = -len * 0.5f; s <= len * 0.5f + 0.01f; s += 0.6f)
+                        obstacles.Add(new Obstacle(p + new Vector2(axis.x, axis.z) * s, 0.4f));
+                }
+                i++;
+            }
+            MakeObj("Obstacles", mb.Build("obstacles"), layoutRoot);
+        }
+
+        static Vector2 RotXZ(Vector2 v, float a) => new Vector2(v.x * Mathf.Cos(a) - v.y * Mathf.Sin(a), v.x * Mathf.Sin(a) + v.y * Mathf.Cos(a));
+
+        /// <summary>Distance-based collision test. Returns the obstacle hit, or -1.</summary>
+        public int HitObstacle(Vector2 p, float radius)
+        {
+            for (int i = 0; i < obstacles.Count; i++)
+                if ((obstacles[i].p - p).sqrMagnitude < (obstacles[i].r + radius) * (obstacles[i].r + radius)) return i;
+            return -1;
+        }
+
+        public bool Blocked(Vector2 p, float radius) => p.magnitude > R - 0.6f - radius || HitObstacle(p, radius) >= 0;
+
+        // ---------------- food ----------------
+        public void ClearFood()
+        {
+            foreach (var f in foods) if (f.t) Destroy(f.t.gameObject);
+            foods.Clear();
+        }
+
+        public Food SpawnFood(FoodKind kind, Snake avoid, float now)
+        {
+            Vector2 p = Vector2.zero;
+            for (int tries = 0; tries < 80; tries++)
+            {
+                float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * (R - 2.5f);
+                p = new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr);
+                if (HitObstacle(p, 1.3f) >= 0) continue;
+                if (avoid != null && (avoid.HeadXZ - p).magnitude < 4f) continue;
+                if (avoid != null && avoid.Touches(p, 0.9f)) continue;
+                bool close = false;
+                foreach (var f in foods) if ((MathX.XZ(f.pos) - p).magnitude < 3f) close = true;
+                if (close) continue;
+                break;
+            }
+            var go = MakeObj(kind == FoodKind.Golden ? "Golden" : "Apple", kind == FoodKind.Golden ? goldMesh : appleMesh, layoutRoot != null ? layoutRoot : transform);
+            var food = new Food { kind = kind, t = go.transform, pos = new Vector3(p.x, 0.45f, p.y), born = now, life = kind == FoodKind.Golden ? 9f : 0f, phase = Rand(0, 6f) };
+            go.transform.position = food.pos;
+            if (kind == FoodKind.Golden) Tint(go.GetComponent<Renderer>(), Color.white, 0.35f);
+            foods.Add(food);
+            Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f, 0.12f);
+            return food;
+        }
+
+        public void RemoveFood(Food f)
+        {
+            foods.Remove(f);
+            if (f.t) Destroy(f.t.gameObject);
+        }
+
+        // ---------------- butterflies ----------------
+        public void ClearButterflies()
+        {
+            foreach (var b in butterflies) if (b.t) Destroy(b.t.gameObject);
+            butterflies.Clear();
+        }
+
+        public void SpawnButterfly(float now)
+        {
+            float a = Rand(0, Mathf.PI * 2);
+            var go = new GameObject("Butterfly");
+            go.transform.SetParent(layoutRoot != null ? layoutRoot : transform, false);
+            Color[] cols = { Skins.H("FF9800"), Skins.H("29B6F6"), Skins.H("EC407A"), Skins.H("FFEB3B"), Skins.H("AB47BC") };
+            Color col = cols[rng.Next(cols.Length)];
+            MakeObj("body", bodyMesh, go.transform, false);
+            var wl = MakeObj("wingL", wingMesh, go.transform, false).transform;
+            var wr = MakeObj("wingR", wingMesh, go.transform, false).transform;
+            wr.localScale = new Vector3(-1, 1, 1);
+            Tint(wl.GetComponent<Renderer>(), col, 0.25f);
+            Tint(wr.GetComponent<Renderer>(), col, 0.25f);
+            var b = new Butterfly
+            {
+                t = go.transform, wl = wl, wr = wr, born = now, phase = Rand(0, 6),
+                pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (R + 3f) + Vector3.up * 2.5f,
+            };
+            b.target = RandomAirPoint();
+            butterflies.Add(b);
+        }
+
+        Vector3 RandomAirPoint()
+        {
+            float a = Rand(0, Mathf.PI * 2), rr = Mathf.Sqrt(Rand()) * (R - 4f);
+            return new Vector3(Mathf.Cos(a) * rr, Rand(0.7f, 1.4f), Mathf.Sin(a) * rr);
+        }
+
+        public void RemoveButterfly(Butterfly b)
+        {
+            butterflies.Remove(b);
+            if (b.t) Destroy(b.t.gameObject);
+        }
+
+        // ---------------- particles ----------------
+        public void Burst(Vector3 at, Color col, int count, float speed, float size = 0.16f)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Bit b = null;
+                foreach (var x in bits) if (!x.on) { b = x; break; }
+                if (b == null) return;
+                b.on = true;
+                b.t.gameObject.SetActive(true);
+                b.t.position = at;
+                b.vel = new Vector3(Rand(-1, 1), Rand(0.6f, 1.6f), Rand(-1, 1)) * speed;
+                b.spin = new Vector3(Rand(-400, 400), Rand(-400, 400), Rand(-400, 400));
+                b.max = b.life = Rand(0.5f, 0.9f);
+                b.size = size * Rand(0.7f, 1.3f);
+                b.t.localScale = Vector3.one * b.size;
+                Tint(b.t.GetComponent<Renderer>(), col, 0.2f);
+            }
+        }
+
+        // ---------------- per-frame ----------------
+        public void Tick(float dt, float now, bool gameplay)
+        {
+            foreach (var c in clouds)
+            {
+                c.position += new Vector3(0.6f, 0, 0.25f) * dt;
+                if (c.position.x > 130f) c.position -= new Vector3(260f, 0, 100f);
+            }
+
+            for (int i = foods.Count - 1; i >= 0; i--)
+            {
+                var f = foods[i];
+                float age = now - f.born;
+                float pop = Mathf.Clamp01(age * 4f);
+                float s = pop < 1 ? Mathf.Sin(pop * Mathf.PI * 0.5f) * 1.15f : 1f;
+                if (f.kind == FoodKind.Golden) s *= 1.15f;
+                f.t.localScale = Vector3.one * s;
+                f.t.position = f.pos + Vector3.up * (Mathf.Sin(now * 2.5f + f.phase) * 0.12f);
+                f.t.rotation = Quaternion.Euler(0, now * 60f + f.phase * 50f, 0);
+                if (f.life > 0)
+                {
+                    float left = f.life - age;
+                    if (left < 2.5f) f.t.gameObject.SetActive(Mathf.Repeat(left, 0.3f) > 0.12f);
+                    if (left <= 0) { Burst(f.pos, Skins.H("FFE082"), 8, 2.5f, 0.1f); RemoveFood(f); }
+                }
+            }
+
+            for (int i = butterflies.Count - 1; i >= 0; i--)
+            {
+                var b = butterflies[i];
+                float age = now - b.born;
+                if (age > 16f) b.leaving = true;
+                if (b.leaving && b.target.magnitude < R + 10f)
+                    b.target = new Vector3(b.pos.x, 0, b.pos.z).normalized * (R + 20f) + Vector3.up * 5f;
+                if (!b.leaving && (b.target - b.pos).magnitude < 1.2f) b.target = RandomAirPoint();
+                Vector3 want = (b.target - b.pos).normalized * 3.2f;
+                want += new Vector3(Mathf.Sin(now * 3.1f + b.phase), Mathf.Sin(now * 5.3f + b.phase) * 0.8f, Mathf.Cos(now * 2.7f + b.phase)) * 1.5f;
+                b.vel = Vector3.Lerp(b.vel, want, MathX.Damp(2.5f, dt));
+                b.pos += b.vel * dt;
+                b.pos.y = Mathf.Max(0.5f, b.pos.y);
+                b.t.position = b.pos;
+                Vector3 flat = new Vector3(b.vel.x, 0, b.vel.z);
+                if (flat.sqrMagnitude > 0.01f) b.t.rotation = Quaternion.Slerp(b.t.rotation, Quaternion.LookRotation(flat), MathX.Damp(6f, dt));
+                float flap = Mathf.Sin(now * 22f + b.phase) * 55f;
+                b.wl.localRotation = Quaternion.Euler(0, 0, flap);
+                b.wr.localRotation = Quaternion.Euler(0, 0, -flap);
+                if (b.leaving && new Vector2(b.pos.x, b.pos.z).magnitude > R + 15f) RemoveButterfly(b);
+            }
+
+            foreach (var b in bits)
+            {
+                if (!b.on) continue;
+                b.life -= dt;
+                if (b.life <= 0) { b.on = false; b.t.gameObject.SetActive(false); continue; }
+                b.vel += Vector3.down * 9f * dt;
+                Vector3 p = b.t.position + b.vel * dt;
+                if (p.y < 0.05f) { p.y = 0.05f; b.vel = new Vector3(b.vel.x * 0.6f, -b.vel.y * 0.4f, b.vel.z * 0.6f); }
+                b.t.position = p;
+                b.t.Rotate(b.spin * dt);
+                b.t.localScale = Vector3.one * b.size * Mathf.Clamp01(b.life / b.max * 1.5f);
+            }
+        }
+    }
+}

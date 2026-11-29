@@ -1,0 +1,50 @@
+# Meadow Snake
+
+*Slither. Snack. Don't bite yourself.*
+
+A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake around a sunny meadow, eat apples, catch butterflies, and grow as long as you can without crashing into trees, rocks, the hedge or your own tail.
+
+## Features
+- **Smooth 3D steering** with a chase camera (or top-down, in Settings). The body follows the exact path of the head, so it traces every curve.
+- **Classic mode**: gets faster with every apple. **Zen mode**: no crashing, walls and trees just bounce you off.
+- **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
+- **Combo**: eat within 3 seconds of the last snack for up to x5 points.
+- **Dash**: a quick burst of speed with a cooldown.
+- A new obstacle layout (trees, rocks, fallen logs) every game.
+- **7 skins** to unlock by score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
+- Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
+
+## Controls
+| Touch | Keyboard (editor) |
+|---|---|
+| Drag left / right: steer (drag further = sharper) | A / D or ← / → |
+| Quick swipe left / right: sharp 90° turn | |
+| Quick swipe up: dash | Space / W / ↑ |
+| II button or Back: pause | Esc |
+
+## Build the APK on GitHub (no Unity install needed)
+1. Add three **repository secrets** (Settings → Secrets and variables → Actions):
+   - `UNITY_LICENSE`: the full contents of your Unity Personal `.ulf` license file
+   - `UNITY_EMAIL`: your Unity account email
+   - `UNITY_PASSWORD`: your Unity account password
+2. Push to `main`, or open **Actions → Build Android APK → Run workflow**.
+3. When it finishes (about 20–40 min the first time, faster once cached), download **MeadowSnake-apk-N** from the run's *Artifacts* section, unzip it and install the `.apk`.
+
+## Open it in Unity
+- Use Unity **6000.0.73f1** (Unity 6 LTS) or newer.
+- Press **Play** in any scene: the game starts itself.
+- **Meadow Snake → Configure Project** creates the scene and applies the Android settings (portrait, IL2CPP, ARM64, app icon).
+
+## Project layout
+```
+Assets/Snake3D/Scripts/
+  GameManager.cs  states, touch controls, camera, scoring, all screens (IMGUI)
+  Snake.cs        movement, path-following body, collisions, death animation
+  World.cs        meadow scenery, obstacle layouts, food, butterflies, particles
+  MeshKit.cs      low-poly mesh builder (icospheres, cones, trees, rocks, apples...)
+  Sfx.cs          synthesised sound effects, ambience and generative music
+  Core.cs         boot, save data, skins
+Assets/Snake3D/Resources/LowPoly.shader   vertex-colour flat-shaded lit shader
+Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry point
+Assets/Snake3D/Icon/                      app icon (regenerate with tools/make_icon.py)
+```

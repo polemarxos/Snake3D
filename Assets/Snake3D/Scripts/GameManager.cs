@@ -1,0 +1,795 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Snake3D
+{
+    /// <summary>States, touch controls, camera, scoring and every screen (IMGUI, no assets).</summary>
+    public class GameManager : MonoBehaviour
+    {
+        public static GameManager Instance;
+
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over }
+        State state;
+        Mode mode;
+
+        World world;
+        Snake snake;
+        Camera cam;
+        Light sun;
+        bool aiSnake;
+
+        // game
+        float clock, readyT, playTime, lastEat = -99f, comboPulse, nextButterfly, dieT, shakeT;
+        int score, apples, combo = 1, applesSinceGold, lastCount;
+        bool newBest;
+        string unlockMsg;
+        int bestBefore;
+
+        // touch
+        bool touching, ignoreTouch;
+        Vector2 tStart, tLast;
+        float tStartTime, anchorX, touchSteer, gestureTurn;
+
+        // camera
+        float camYaw, orbitA;
+        Vector3 camVel, camLook, deathPoint;
+
+        class Popup { public Vector3 p; public string s; public Color c; public float t; public float size; }
+        readonly List<Popup> popups = new List<Popup>();
+
+        // ---------------- lifecycle ----------------
+        void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Screen.orientation = ScreenOrientation.Portrait;
+
+            SetupCamera();
+            SetupLighting();
+
+            world = new GameObject("World").AddComponent<World>();
+            world.transform.SetParent(transform, false);
+            world.Init();
+
+            new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform, false);
+
+            StartAttract();
+        }
+
+        void SetupCamera()
+        {
+            cam = Camera.main;
+            if (cam == null)
+            {
+                var go = new GameObject("Main Camera") { tag = "MainCamera" };
+                cam = go.AddComponent<Camera>();
+                go.AddComponent<AudioListener>();
+            }
+            DontDestroyOnLoad(cam.gameObject);
+            cam.orthographic = false;
+            cam.fieldOfView = 60f;
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 420f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Skins.H("A8DCF5");
+            cam.transform.position = new Vector3(0, 14, -20);
+        }
+
+        void SetupLighting()
+        {
+#if UNITY_2023_1_OR_NEWER
+            var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+#else
+            var lights = FindObjectsOfType<Light>();
+#endif
+            foreach (var l in lights) if (l.type == LightType.Directional) sun = l;
+            if (sun == null) sun = new GameObject("Sun").AddComponent<Light>();
+            DontDestroyOnLoad(sun.gameObject);
+            sun.type = LightType.Directional;
+            sun.color = Skins.H("FFF1D6");
+            sun.intensity = 1.05f;
+            sun.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+            sun.shadowStrength = 0.55f;
+            ApplyShadows();
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Skins.H("9FC4E0");
+            RenderSettings.ambientEquatorColor = Skins.H("8DB08A");
+            RenderSettings.ambientGroundColor = Skins.H("5E7A4A");
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = Skins.H("A8DCF5");
+            RenderSettings.fogStartDistance = 55f;
+            RenderSettings.fogEndDistance = 240f;
+        }
+
+        void ApplyShadows()
+        {
+            bool on = Save.Shadows;
+            sun.shadows = on ? LightShadows.Soft : LightShadows.None;
+            QualitySettings.shadows = on ? ShadowQuality.All : ShadowQuality.Disable;
+            QualitySettings.shadowDistance = 40f;
+            QualitySettings.shadowCascades = 1;
+            QualitySettings.shadowResolution = ShadowResolution.Medium;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused && (state == State.Playing || state == State.Ready)) state = State.Paused;
+        }
+
+        // ---------------- flow ----------------
+        void SpawnSnake(int length, bool ai)
+        {
+            if (snake != null) Destroy(snake.gameObject);
+            snake = new GameObject("Snake").AddComponent<Snake>();
+            snake.transform.SetParent(transform, false);
+            float h = Random.Range(0f, Mathf.PI * 2f);
+            snake.Build(world, Skins.Current, Vector3.zero, h, length);
+            snake.ghost = !ai && mode == Mode.Zen;
+            aiSnake = ai;
+            camYaw = h * Mathf.Rad2Deg;
+        }
+
+        void StartAttract()
+        {
+            state = State.Title;
+            world.NewLayout(Random.Range(0, 1 << 20));
+            SpawnSnake(16, true);
+            for (int i = 0; i < 4; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
+            world.SpawnButterfly(clock);
+            popups.Clear();
+            Sfx.I.intense = false;
+        }
+
+        void StartGame(Mode m)
+        {
+            mode = m;
+            world.NewLayout(Random.Range(0, 1 << 20));
+            SpawnSnake(8, false);
+            snake.speed = 5.2f;
+            for (int i = 0; i < 3; i++) world.SpawnFood(FoodKind.Apple, snake, clock);
+            score = 0; apples = 0; combo = 1; lastEat = -99f; applesSinceGold = 0; playTime = 0f;
+            newBest = false; unlockMsg = null;
+            bestBefore = Save.BestAny;
+            nextButterfly = clock + Random.Range(12f, 20f);
+            popups.Clear();
+            readyT = 1.8f; lastCount = 4;
+            touching = false; touchSteer = 0f;
+            camLook = snake.pos;
+            state = State.Ready;
+        }
+
+        void Die()
+        {
+            state = State.Dying;
+            dieT = 0f;
+            deathPoint = snake.pos;
+            snake.ResetPop();
+            shakeT = 0.45f;
+            Sfx.I.Play("die", 0.8f);
+            Sfx.I.intense = false;
+            Haptics.Buzz();
+            world.Burst(snake.pos + Vector3.up * 0.4f, Color.white, 14, 4f, 0.12f);
+
+            newBest = Save.SubmitScore(mode, score);
+            Save.Games = Save.Games + 1;
+            Save.TotalApples = Save.TotalApples + apples;
+            int bestAfter = Save.BestAny;
+            foreach (var s in Skins.All)
+                if (s.need > bestBefore && s.need <= bestAfter) unlockMsg = "New skin unlocked: " + s.name + "!";
+        }
+
+        // ---------------- update ----------------
+        void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (BackPressed()) OnBack();
+
+            if (state != State.Paused) clock += dt;
+
+            switch (state)
+            {
+                case State.Title:
+                case State.Skins:
+                case State.Settings:
+                    TickAttract(dt);
+                    break;
+
+                case State.Ready:
+                    readyT -= dt;
+                    int count = Mathf.CeilToInt(readyT / 0.6f);
+                    if (count != lastCount && count > 0) { lastCount = count; Sfx.I.Play("tick", 0.6f); }
+                    if (readyT <= 0f) { state = State.Playing; Sfx.I.Play("go", 0.7f); AddPopup(snake.pos + Vector3.up, "GO!", Skins.H("FFFFFF"), 1.4f); }
+                    break;
+
+                case State.Playing:
+                    playTime += dt;
+                    ReadControls(dt);
+                    if (!snake.Step(dt)) { Die(); break; }
+                    CheckEating();
+                    if (world.butterflies.Count == 0 && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + Random.Range(18f, 32f); }
+                    if (combo > 1 && clock - lastEat > 3f) combo = 1;
+                    Sfx.I.intense = apples >= 20;
+                    break;
+
+                case State.Dying:
+                    dieT += dt;
+                    if (snake.PopStep(dt, clock, out Vector3 at)) { if (at != Vector3.zero) Sfx.I.Play("pop", 0.3f, Random.Range(0.9f, 1.4f)); }
+                    else if (dieT > 1.2f)
+                    {
+                        state = State.Over;
+                        if (newBest) Sfx.I.Play("best", 0.7f);
+                    }
+                    break;
+            }
+
+            if (state != State.Paused)
+            {
+                world.Tick(dt, clock, state == State.Playing);
+                if (snake != null) snake.Recolor(clock);
+                for (int i = popups.Count - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 1.1f) popups.RemoveAt(i); }
+                comboPulse = Mathf.Max(0, comboPulse - dt * 2.5f);
+            }
+            UpdateCamera(dt);
+        }
+
+        void TickAttract(float dt)
+        {
+            if (snake.alive)
+            {
+                AISteer();
+                if (!snake.Step(dt)) { snake.ResetPop(); }
+                else CheckEatingAI();
+            }
+            else if (!snake.PopStep(dt, clock, out _))
+            {
+                SpawnSnake(16, true);
+            }
+            while (world.foods.Count < 4) world.SpawnFood(FoodKind.Apple, snake, clock);
+            if (world.butterflies.Count == 0 && Random.value < dt * 0.05f) world.SpawnButterfly(clock);
+        }
+
+        // Simple wandering AI for the title screen: chase the nearest apple, look ahead, avoid trouble.
+        void AISteer()
+        {
+            Vector2 h = snake.HeadXZ;
+            Food best = null; float bd = 1e9f;
+            foreach (var f in world.foods) { float d = (MathX.XZ(f.pos) - h).sqrMagnitude; if (d < bd) { bd = d; best = f; } }
+            float desired = snake.heading;
+            if (best != null) { Vector2 to = MathX.XZ(best.pos) - h; desired = Mathf.Atan2(to.x, to.y); }
+
+            float diff = Mathf.DeltaAngle(snake.heading * Mathf.Rad2Deg, desired * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            float steer = Mathf.Clamp(diff * 2f, -1f, 1f);
+            if (Clear(h, snake.heading) < 99f || Clear(h, snake.heading + steer * 0.5f) < 99f)
+            {
+                float l = Clear(h, snake.heading - 0.7f), r = Clear(h, snake.heading + 0.7f);
+                steer = r >= l ? 1f : -1f;
+            }
+            snake.steer = Mathf.Lerp(snake.steer, steer, 0.25f);
+        }
+
+        float Clear(Vector2 h, float ang)
+        {
+            for (float d = 0.8f; d <= 4.5f; d += 0.6f)
+            {
+                Vector2 p = h + new Vector2(Mathf.Sin(ang), Mathf.Cos(ang)) * d;
+                if (world.Blocked(p, 0.6f) || snake.NearBody(p, 0.8f, 6)) return d;
+            }
+            return 99f;
+        }
+
+        void CheckEatingAI()
+        {
+            for (int i = world.foods.Count - 1; i >= 0; i--)
+            {
+                var f = world.foods[i];
+                if ((MathX.XZ(f.pos) - snake.HeadXZ).magnitude < 0.9f)
+                {
+                    world.Burst(f.pos, Skins.H("E53935"), 8, 2.5f);
+                    world.RemoveFood(f);
+                    if (snake.Length < 60) snake.Grow(2);
+                }
+            }
+        }
+
+        void CheckEating()
+        {
+            Vector2 h = snake.HeadXZ;
+            for (int i = world.foods.Count - 1; i >= 0; i--)
+            {
+                var f = world.foods[i];
+                float reach = f.kind == FoodKind.Golden ? 1.05f : 0.9f;
+                if ((MathX.XZ(f.pos) - h).magnitude > reach) continue;
+                BumpCombo();
+                if (f.kind == FoodKind.Golden)
+                {
+                    int pts = 50 * combo;
+                    score += pts;
+                    snake.Grow(4);
+                    AddPopup(f.pos, "+" + pts + "  GOLDEN!", Skins.H("FFD54F"), 1.25f);
+                    world.Burst(f.pos, Skins.H("FFD54F"), 22, 4f, 0.14f);
+                    Sfx.I.Play("gold", 0.75f);
+                    shakeT = 0.15f;
+                    world.RemoveFood(f);
+                }
+                else
+                {
+                    int pts = 10 * combo;
+                    score += pts;
+                    apples++;
+                    applesSinceGold++;
+                    snake.Grow(2);
+                    AddPopup(f.pos, "+" + pts, Color.white, 1f);
+                    world.Burst(f.pos, Skins.H("E53935"), 10, 3f);
+                    world.Burst(f.pos, Skins.H("FFF3E0"), 5, 2f, 0.1f);
+                    Sfx.I.Play("eat", 0.75f, 1f + (combo - 1) * 0.09f);
+                    world.RemoveFood(f);
+                    world.SpawnFood(FoodKind.Apple, snake, clock);
+                    if (applesSinceGold >= 6 && Random.value < 0.45f)
+                    {
+                        applesSinceGold = 0;
+                        world.SpawnFood(FoodKind.Golden, snake, clock);
+                    }
+                }
+                float maxBoost = mode == Mode.Classic ? 3.8f : 1.5f;
+                snake.speed = 5.2f + Mathf.Min(apples * (mode == Mode.Classic ? 0.06f : 0.025f), maxBoost);
+            }
+            while (world.foods.Count < 2) world.SpawnFood(FoodKind.Apple, snake, clock);
+
+            for (int i = world.butterflies.Count - 1; i >= 0; i--)
+            {
+                var b = world.butterflies[i];
+                if ((MathX.XZ(b.pos) - h).magnitude < 1.15f && b.pos.y < 2f)
+                {
+                    BumpCombo();
+                    int pts = 25 * combo;
+                    score += pts;
+                    snake.Grow(1);
+                    AddPopup(b.pos, "+" + pts + "  CAUGHT!", Skins.H("80DEEA"), 1.15f);
+                    world.Burst(b.pos, Skins.H("FFFFFF"), 14, 3f, 0.1f);
+                    Sfx.I.Play("fly", 0.7f);
+                    world.RemoveButterfly(b);
+                }
+            }
+        }
+
+        void BumpCombo()
+        {
+            combo = clock - lastEat < 3f ? Mathf.Min(combo + 1, 5) : 1;
+            lastEat = clock;
+            if (combo > 1) comboPulse = 1f;
+        }
+
+        void AddPopup(Vector3 p, string s, Color c, float size) => popups.Add(new Popup { p = p, s = s, c = c, size = size });
+
+        // ---------------- input ----------------
+        bool BackPressed() => Input.GetKeyDown(KeyCode.Escape);
+
+        void OnBack()
+        {
+            switch (state)
+            {
+                case State.Playing: case State.Ready: state = State.Paused; break;
+                case State.Paused: state = State.Playing; break;
+                case State.Skins: case State.Settings: state = State.Title; break;
+                case State.Over: StartAttract(); break;
+                case State.Title: Application.Quit(); break;
+            }
+        }
+
+        bool PointerDown(out Vector2 p)
+        {
+            if (Input.touchCount > 0) { p = Input.GetTouch(0).position; return true; }
+            if (Input.GetMouseButton(0)) { p = Input.mousePosition; return true; }
+            p = Vector2.zero;
+            return false;
+        }
+
+        bool InPauseButton(Vector2 screenBottomLeft)
+        {
+            Vector2 gui = new Vector2(screenBottomLeft.x, Screen.height - screenBottomLeft.y);
+            return PauseRect().Contains(gui);
+        }
+
+        /// <summary>
+        /// Drag left/right = smooth steering (further = sharper).
+        /// A quick swipe left/right = a crisp 90 degree turn. A quick swipe up = dash.
+        /// </summary>
+        void ReadControls(float dt)
+        {
+            bool down = PointerDown(out Vector2 p);
+            float lim = Screen.width * 0.11f;
+            if (down && !touching)
+            {
+                touching = true;
+                ignoreTouch = InPauseButton(p);
+                tStart = tLast = p;
+                tStartTime = Time.unscaledTime;
+                anchorX = p.x;
+                gestureTurn = 0f;
+            }
+            if (down && touching && !ignoreTouch)
+            {
+                float dx = p.x - anchorX;
+                if (dx > lim) anchorX = p.x - lim;
+                if (dx < -lim) anchorX = p.x + lim;
+                dx = p.x - anchorX;
+                float s = dx / lim;
+                touchSteer = Mathf.Abs(s) < 0.08f ? 0f : s;
+                tLast = p;
+            }
+            if (!down && touching)
+            {
+                touching = false;
+                float dur = Time.unscaledTime - tStartTime;
+                Vector2 d = tLast - tStart;
+                if (!ignoreTouch && dur < 0.3f)
+                {
+                    if (d.y > Screen.height * 0.05f && d.y > Mathf.Abs(d.x) * 1.2f) DoBoost();
+                    else if (Mathf.Abs(d.x) > Screen.width * 0.07f)
+                    {
+                        float sign = Mathf.Sign(d.x);
+                        float left = Mathf.PI * 0.5f - gestureTurn * sign;
+                        if (left > 0f) snake.flick = sign * left;
+                    }
+                }
+                touchSteer = 0f;
+            }
+
+            float kb = 0f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) kb += 1f;
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) DoBoost();
+
+            snake.steer = Mathf.Clamp(touchSteer + kb, -1f, 1f);
+            if (touching) gestureTurn += snake.steer * Snake.TurnRate * dt;
+        }
+
+        void DoBoost()
+        {
+            if (snake.boostCD > 0f) return;
+            snake.Boost();
+            Sfx.I.Play("dash", 0.6f);
+            world.Burst(snake.pos, Skins.H("E8F5E9"), 8, 2f, 0.1f);
+        }
+
+        // ---------------- camera ----------------
+        void UpdateCamera(float dt)
+        {
+            if (snake == null) return;
+            Vector3 head = snake.pos;
+            Vector3 target, look;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Dying || state == State.Over;
+
+            if (orbit)
+            {
+                orbitA += dt * 0.12f;
+                Vector3 center = (state == State.Dying || state == State.Over) ? deathPoint : head;
+                float dist = state == State.Title || state == State.Skins || state == State.Settings ? 15f : 11f;
+                target = center + new Vector3(Mathf.Sin(orbitA), 0, Mathf.Cos(orbitA)) * dist + Vector3.up * (dist * 0.65f);
+                look = center + Vector3.up * 0.5f;
+                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.6f);
+            }
+            else if (Save.TopDown)
+            {
+                target = head + new Vector3(0, 19f + Mathf.Min(snake.Length * 0.04f, 5f), -6.5f);
+                look = head;
+                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.15f);
+            }
+            else
+            {
+                camYaw = Mathf.LerpAngle(camYaw, snake.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
+                float grow = Mathf.Min(snake.Length * 0.035f, 3.5f);
+                Quaternion q = Quaternion.Euler(0, camYaw, 0);
+                target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow);
+                look = head + q * Vector3.forward * 3.2f + Vector3.up * 0.3f;
+                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.1f);
+            }
+
+            camLook = Vector3.Lerp(camLook, look, MathX.Damp(orbit ? 3f : 12f, dt));
+            cam.transform.LookAt(camLook);
+
+            if (shakeT > 0f)
+            {
+                shakeT -= dt;
+                cam.transform.position += Random.insideUnitSphere * shakeT * 0.6f;
+            }
+
+            float fov = snake.boostT > 0f && state == State.Playing ? 70f : 60f;
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, MathX.Damp(6f, dt));
+        }
+
+        // ---------------- UI ----------------
+        float ui = 1f;
+        float VW => Screen.width / ui;
+        float VH => Screen.height / ui;
+        GUIStyle sHuge, sBig, sMid, sText, sSmall, sBtn, sBtnSel, sBtnOff, sPanel;
+        Texture2D tWhite, tPanel, tBtn, tBtnHover, tBtnSel, tBtnOff, tDim;
+        float stylesFor = -1f;
+
+        Rect R(float x, float y, float w, float h) => new Rect(x * ui, y * ui, w * ui, h * ui);
+        int F(float px) => Mathf.Max(8, Mathf.RoundToInt(px * ui));
+
+        static Texture2D Rounded(Color c, int size = 48, int rad = 18)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Max(0, Mathf.Max(rad - x - 0.5f, x + 0.5f - (size - rad)));
+                    float dy = Mathf.Max(0, Mathf.Max(rad - y - 0.5f, y + 0.5f - (size - rad)));
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(rad - d + 0.5f);
+                    // subtle bottom shade for a raised look
+                    float shade = y < 6 ? 0.82f : 1f;
+                    px[y * size + x] = new Color(c.r * shade, c.g * shade, c.b * shade, c.a * a);
+                }
+            t.SetPixels(px);
+            t.Apply();
+            return t;
+        }
+
+        void BuildStyles()
+        {
+            ui = Mathf.Min(Screen.width / 720f, Screen.height / 1280f);
+            if (Mathf.Approximately(stylesFor, ui) && sText != null) return;
+            stylesFor = ui;
+            if (tWhite == null)
+            {
+                tWhite = new Texture2D(1, 1); tWhite.SetPixel(0, 0, Color.white); tWhite.Apply();
+                tDim = new Texture2D(1, 1); tDim.SetPixel(0, 0, new Color(0.05f, 0.1f, 0.05f, 0.55f)); tDim.Apply();
+                tPanel = Rounded(new Color(1f, 0.98f, 0.92f, 0.94f));
+                tBtn = Rounded(Skins.H("43A047"));
+                tBtnHover = Rounded(Skins.H("4CAF50"));
+                tBtnSel = Rounded(Skins.H("FB8C00"));
+                tBtnOff = Rounded(new Color(0.55f, 0.58f, 0.55f, 1f));
+            }
+            var border = new RectOffset(18, 18, 18, 18);
+            sText = new GUIStyle(GUI.skin.label) { fontSize = F(30), wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter };
+            sText.normal.textColor = Color.white;
+            sSmall = new GUIStyle(sText) { fontSize = F(24) };
+            sMid = new GUIStyle(sText) { fontSize = F(44), fontStyle = FontStyle.Bold };
+            sBig = new GUIStyle(sText) { fontSize = F(76), fontStyle = FontStyle.Bold };
+            sHuge = new GUIStyle(sText) { fontSize = F(140), fontStyle = FontStyle.Bold };
+            sPanel = new GUIStyle { border = border };
+            sPanel.normal.background = tPanel;
+            sBtn = new GUIStyle(GUI.skin.button) { fontSize = F(34), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, border = border, wordWrap = true };
+            sBtn.normal.background = tBtn; sBtn.hover.background = tBtnHover; sBtn.active.background = tBtnSel; sBtn.focused.background = tBtn;
+            sBtn.normal.textColor = sBtn.hover.textColor = sBtn.active.textColor = sBtn.focused.textColor = Color.white;
+            sBtnSel = new GUIStyle(sBtn);
+            sBtnSel.normal.background = sBtnSel.hover.background = sBtnSel.focused.background = tBtnSel;
+            sBtnOff = new GUIStyle(sBtn);
+            sBtnOff.normal.background = sBtnOff.hover.background = sBtnOff.active.background = sBtnOff.focused.background = tBtnOff;
+        }
+
+        void Label(Rect r, string s, GUIStyle st, Color? col = null)
+        {
+            var c = st.normal.textColor;
+            st.normal.textColor = new Color(0, 0, 0, 0.45f);
+            GUI.Label(new Rect(r.x + 3 * ui, r.y + 4 * ui, r.width, r.height), StripColor(s), st);
+            st.normal.textColor = col ?? Color.white;
+            GUI.Label(r, s, st);
+            st.normal.textColor = c;
+        }
+
+        static string StripColor(string s)
+        {
+            if (s.IndexOf('<') < 0) return s;
+            return System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
+        }
+
+        bool Btn(Rect r, string s, GUIStyle st = null)
+        {
+            if (GUI.Button(r, s, st ?? sBtn)) { Sfx.I.Play("ui", 0.5f); return true; }
+            return false;
+        }
+
+        Rect PauseRect() => R(VW - 120, 30, 96, 96);
+
+        void OnGUI()
+        {
+            BuildStyles();
+            switch (state)
+            {
+                case State.Title: DrawTitle(); break;
+                case State.Skins: DrawSkins(); break;
+                case State.Settings: DrawSettings(); break;
+                case State.Ready: DrawHud(); DrawReady(); break;
+                case State.Playing: DrawHud(); break;
+                case State.Paused: DrawHud(); DrawPaused(); break;
+                case State.Dying: DrawHud(); break;
+                case State.Over: DrawOver(); break;
+            }
+            DrawPopups();
+        }
+
+        void DrawTitle()
+        {
+            float cx = VW * 0.5f;
+            Label(R(0, VH * 0.09f, VW, 110), "MEADOW", sBig, Skins.H("FFF59D"));
+            Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
+            Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);
+
+            string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>   ·   Zen <b>" + Save.Best(Mode.Zen) + "</b>";
+            Label(R(0, VH * 0.09f + 300, VW, 50), best, sSmall, Skins.H("FFFFFF"));
+
+            float bw = 460, bh = 108, y = VH - 600;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY CLASSIC")) StartGame(Mode.Classic);
+            Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Gets faster. Don't crash.", sSmall);
+            y += bh + 60;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ZEN")) StartGame(Mode.Zen);
+            Label(R(cx - bw / 2, y + bh + 2, bw, 36), "No crashing. Just grow.", sSmall);
+            y += bh + 70;
+            if (Btn(R(cx - bw / 2, y, bw / 2 - 10, 96), "SKINS")) state = State.Skins;
+            if (Btn(R(cx + 10, y, bw / 2 - 10, 96), "SETTINGS")) state = State.Settings;
+        }
+
+        void Panel(Rect r) => GUI.Box(r, GUIContent.none, sPanel);
+
+        void DrawSkins()
+        {
+            float pw = Mathf.Min(660, VW - 40), px = (VW - pw) / 2, top = 120;
+            Label(R(0, top - 100, VW, 90), "SKINS", sBig);
+            float rowH = 118;
+            Panel(R(px, top, pw, rowH * Skins.All.Length + 30));
+            var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold };
+            var darkSmall = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft };
+            for (int i = 0; i < Skins.All.Length; i++)
+            {
+                var s = Skins.All[i];
+                float y = top + 15 + i * rowH;
+                // colour strip preview
+                for (int k = 0; k < 9; k++)
+                {
+                    GUI.color = s.Seg(k + 1, clock);
+                    GUI.DrawTexture(R(px + 24 + k * 22, y + 30, 24, 46), tWhite);
+                }
+                GUI.color = s.Seg(0, clock);
+                GUI.DrawTexture(R(px + 24 + 9 * 22, y + 24, 40, 58), tWhite);
+                GUI.color = Color.white;
+
+                dark.normal.textColor = Skins.H("33432E");
+                GUI.Label(R(px + 290, y + 10, 200, 50), s.name, dark);
+                darkSmall.normal.textColor = Skins.H("6A7A63");
+                GUI.Label(R(px + 290, y + 54, 220, 40), s.Unlocked ? "Unlocked" : "Score " + s.need + " to unlock", darkSmall);
+
+                Rect br = R(px + pw - 150, y + 20, 128, 72);
+                if (!s.Unlocked) GUI.Box(br, "LOCKED", sBtnOff);
+                else if (Save.Skin == i) GUI.Box(br, "ON", sBtnSel);
+                else if (Btn(br, "USE"))
+                {
+                    Save.Skin = i;
+                    SpawnSnake(16, true);
+                }
+            }
+            if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
+        }
+
+        void DrawSettings()
+        {
+            Label(R(0, 60, VW, 90), "SETTINGS", sBig);
+            float bw = 520, cx = VW / 2, y = 220, bh = 104, gap = 128;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Sound: " + (Save.Sound ? "ON" : "OFF"), Save.Sound ? sBtn : sBtnOff)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Music: " + (Save.Music ? "ON" : "OFF"), Save.Music ? sBtn : sBtnOff)) { Save.Music = !Save.Music; Sfx.I.ApplySettings(); }
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), Save.Vibrate ? sBtn : sBtnOff)) { Save.Vibrate = !Save.Vibrate; Haptics.Buzz(); }
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Camera: " + (Save.TopDown ? "TOP-DOWN" : "CHASE"))) Save.TopDown = !Save.TopDown;
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Shadows: " + (Save.Shadows ? "ON" : "OFF"), Save.Shadows ? sBtn : sBtnOff)) { Save.Shadows = !Save.Shadows; ApplyShadows(); }
+            y += gap + 20;
+            Label(R(40, y, VW - 80, 160),
+                "Drag left / right to steer\nQuick swipe left / right: sharp 90° turn\nQuick swipe up: dash\n\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
+            if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
+        }
+
+        void DrawHud()
+        {
+            Label(R(0, 34, VW, 100), score.ToString(), sBig);
+            Label(R(0, 122, VW, 40), "BEST " + Mathf.Max(Save.Best(mode), score), sSmall, Skins.H("FFF59D"));
+
+            var left = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(28), fontStyle = FontStyle.Bold };
+            Label(R(28, 42, 260, 40), "Apples " + apples, left);
+            Label(R(28, 82, 260, 40), "Length " + snake.Length, left);
+            if (mode == Mode.Zen) Label(R(28, 122, 260, 40), "ZEN", left, Skins.H("B2EBF2"));
+
+            if (combo > 1 && state == State.Playing)
+            {
+                float s = 1f + comboPulse * 0.35f;
+                var cs = new GUIStyle(sMid) { fontSize = F(44 * s) };
+                float left3 = Mathf.Clamp01(1f - (clock - lastEat) / 3f);
+                Label(R(0, 168, VW, 70), "COMBO x" + combo, cs, Color.Lerp(Skins.H("FFFFFF"), Skins.H("FFB74D"), combo / 5f));
+                GUI.color = new Color(1, 1, 1, 0.7f);
+                GUI.DrawTexture(R(VW / 2 - 110, 240, 220 * left3, 8), tWhite);
+                GUI.color = Color.white;
+            }
+
+            if (state == State.Playing || state == State.Ready)
+            {
+                if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
+
+                // dash indicator
+                float cd = Mathf.Clamp01(1f - snake.boostCD / 3.5f);
+                Rect bar = R(VW / 2 - 120, VH - 90, 240, 22);
+                GUI.color = new Color(0, 0, 0, 0.35f); GUI.DrawTexture(bar, tWhite);
+                GUI.color = cd >= 1f ? Skins.H("FFEE58") : new Color(1, 1, 1, 0.7f);
+                GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * cd, bar.height), tWhite);
+                GUI.color = Color.white;
+                Label(R(0, VH - 140, VW, 44), cd >= 1f ? "DASH READY  ·  swipe up" : "DASH", sSmall);
+
+                if (Save.Games < 3 && playTime < 7f && state == State.Playing)
+                {
+                    float a = Mathf.Clamp01(7f - playTime);
+                    GUI.color = new Color(1, 1, 1, a);
+                    Label(R(30, VH - 360, VW - 60, 180), "Drag left / right to steer\nQuick swipe = sharp turn\nEat apples, catch butterflies!", sText);
+                    GUI.color = Color.white;
+                }
+            }
+        }
+
+        void DrawReady()
+        {
+            int n = Mathf.CeilToInt(readyT / 0.6f);
+            if (n <= 0) return;
+            float frac = (readyT / 0.6f) - (n - 1);
+            var st = new GUIStyle(sHuge) { fontSize = F(140 + 80 * frac) };
+            Label(R(0, VH * 0.32f, VW, 220), n.ToString(), st);
+        }
+
+        void DrawPaused()
+        {
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), tDim);
+            Label(R(0, VH * 0.25f, VW, 110), "PAUSED", sBig);
+            float bw = 440, cx = VW / 2, y = VH * 0.25f + 180;
+            if (Btn(R(cx - bw / 2, y, bw, 104), "RESUME")) state = State.Playing;
+            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode);
+            if (Btn(R(cx - bw / 2, y + 260, bw, 104), "MENU")) StartAttract();
+        }
+
+        void DrawOver()
+        {
+            float pw = Mathf.Min(600, VW - 60), px = (VW - pw) / 2, top = VH * 0.16f;
+            Label(R(0, top - 110, VW, 100), newBest ? "NEW BEST!" : "OUCH!", sBig, newBest ? Skins.H("FFE082") : Color.white);
+            Panel(R(px, top, pw, 470));
+            var dark = new GUIStyle(sText) { fontSize = F(30) };
+            var darkBig = new GUIStyle(sHuge) { fontSize = F(120) };
+            dark.normal.textColor = Skins.H("5D6B57");
+            darkBig.normal.textColor = Skins.H("2E7D32");
+            GUI.Label(R(px, top + 26, pw, 40), mode == Mode.Classic ? "CLASSIC SCORE" : "ZEN SCORE", dark);
+            GUI.Label(R(px, top + 60, pw, 150), score.ToString(), darkBig);
+            GUI.Label(R(px, top + 220, pw, 40), "Best " + Save.Best(mode), dark);
+            GUI.Label(R(px, top + 280, pw, 40), "Apples " + apples + "   ·   Length " + snake.Length, dark);
+            if (unlockMsg != null)
+            {
+                var u = new GUIStyle(dark) { fontStyle = FontStyle.Bold };
+                u.normal.textColor = Skins.H("EF6C00");
+                GUI.Label(R(px + 20, top + 350, pw - 40, 90), unlockMsg, u);
+            }
+            float bw = 440, cx = VW / 2, y = top + 520;
+            if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode);
+            if (Btn(R(cx - bw / 2, y + 136, bw, 100), "MENU")) StartAttract();
+        }
+
+        void DrawPopups()
+        {
+            foreach (var p in popups)
+            {
+                Vector3 sp = cam.WorldToScreenPoint(p.p + Vector3.up * (0.9f + p.t * 1.6f));
+                if (sp.z <= 0) continue;
+                float a = Mathf.Clamp01(1.6f - p.t * 1.5f);
+                var st = new GUIStyle(sMid) { fontSize = F(40 * p.size * (1f + Mathf.Max(0, 0.25f - p.t) * 1.5f)) };
+                var c = p.c; c.a = a;
+                GUI.color = new Color(1, 1, 1, a);
+                Label(new Rect(sp.x - 300 * ui, Screen.height - sp.y - 40 * ui, 600 * ui, 80 * ui), p.s, st, c);
+                GUI.color = Color.white;
+            }
+        }
+    }
+}
