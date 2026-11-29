@@ -271,6 +271,7 @@ namespace Snake3D
             }
             UpdateCamera(dt);
             if (state != State.Paused) TickWeather(dt);
+            if (state == State.Skins && !iconsBuilt) BuildIcons();
             TickDayNight();
         }
 
@@ -739,8 +740,16 @@ namespace Snake3D
         void Label(Rect r, string s, GUIStyle st, Color? col = null)
         {
             var c = st.normal.textColor;
-            st.normal.textColor = new Color(0, 0, 0, 0.45f);
-            GUI.Label(new Rect(r.x + 3 * ui, r.y + 4 * ui, r.width, r.height), StripColor(s), st);
+            // dark outline + drop shadow so white text reads on bright maps too
+            string plain = StripColor(s);
+            st.normal.textColor = new Color(0, 0, 0, 0.55f);
+            float o = Mathf.Max(1f, 1.6f * ui);
+            GUI.Label(new Rect(r.x - o, r.y, r.width, r.height), plain, st);
+            GUI.Label(new Rect(r.x + o, r.y, r.width, r.height), plain, st);
+            GUI.Label(new Rect(r.x, r.y - o, r.width, r.height), plain, st);
+            GUI.Label(new Rect(r.x, r.y + o, r.width, r.height), plain, st);
+            st.normal.textColor = new Color(0, 0, 0, 0.4f);
+            GUI.Label(new Rect(r.x + 3 * ui, r.y + 4 * ui, r.width, r.height), plain, st);
             st.normal.textColor = col ?? Color.white;
             GUI.Label(r, s, st);
             st.normal.textColor = c;
@@ -823,6 +832,7 @@ namespace Snake3D
 
         void DrawWardrobe()
         {
+            EnsureDot();
             float pw = Mathf.Min(680, VW - 30), px = (VW - pw) / 2;
             Label(R(0, 24, VW, 80), "WARDROBE", sBig);
             Label(R(0, 104, VW, 36), "Points " + Stats.Get(Stats.Points).ToString("N0") + "  ·  best score " + Save.BestAny, sSmall, Skins.H("FFF59D"));
@@ -870,8 +880,15 @@ namespace Snake3D
                         Cosmetic.Equip(kind, on ? 0 : c.index);
                         snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
                     }
-                    Label(new Rect(r.x + 20 * ui, r.y + 8 * ui, r.width - 30 * ui, 44 * ui), c.name, name);
-                    Label(new Rect(r.x + 20 * ui, r.y + 52 * ui, r.width - 30 * ui, 36 * ui), on ? "Wearing · tap to take off" : c.Unlocked ? "Tap to wear" : c.Need, sub);
+                    // item picture on the left
+                    Rect ir = new Rect(r.x + 8 * ui, r.y + 5 * ui, 80 * ui, 80 * ui);
+                    GUI.color = new Color(0, 0, 0, 0.18f); GUI.DrawTexture(ir, tDot); GUI.color = Color.white;
+                    GUI.color = c.Unlocked ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.8f);
+                    if (kind == CosKind.Trail) DrawTrailIcon(ir, c.index);
+                    else { var tex = Icon(c); if (tex != null) GUI.DrawTexture(ir, tex, ScaleMode.ScaleToFit, true); }
+                    GUI.color = Color.white;
+                    Label(new Rect(r.x + 96 * ui, r.y + 8 * ui, r.width - 104 * ui, 44 * ui), c.name, name);
+                    Label(new Rect(r.x + 96 * ui, r.y + 52 * ui, r.width - 104 * ui, 36 * ui), on ? "Wearing · tap: off" : c.Unlocked ? "Tap to wear" : c.Need, sub);
                 }
             }
             if (Btn(R(VW / 2 - 160, VH - 140, 320, 96), "BACK")) state = State.Title;

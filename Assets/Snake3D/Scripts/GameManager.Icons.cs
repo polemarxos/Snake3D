@@ -1,0 +1,112 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Snake3D
+{
+    /// <summary>Wardrobe icons: each hat and pair of glasses rendered once on a snake head into a small texture.</summary>
+    public partial class GameManager
+    {
+        readonly Dictionary<string, RenderTexture> icons = new Dictionary<string, RenderTexture>();
+        bool iconsBuilt;
+        const int IconLayer = 30;
+
+        static void SetLayer(GameObject g, int layer)
+        {
+            g.layer = layer;
+            foreach (Transform c in g.transform) SetLayer(c.gameObject, layer);
+        }
+
+        void BuildIcons()
+        {
+            if (iconsBuilt || Snake.sharedHead == null) return;
+            iconsBuilt = true;
+            bool fog = RenderSettings.fog;
+            RenderSettings.fog = false;
+
+            var stage = new GameObject("IconStage");
+            stage.transform.position = new Vector3(0, -600, 0);
+            var headGo = world.MakeObj("Head", Snake.sharedHead, stage.transform, false);
+            world.Tint(headGo.GetComponent<Renderer>(), Skins.H("6CC24A"));
+            world.MakeObj("Eyes", Snake.sharedEyes, headGo.transform, false);
+            headGo.transform.localRotation = Quaternion.Euler(0, 200, 0);
+
+            var camGo = new GameObject("IconCam");
+            var c = camGo.AddComponent<Camera>();
+            c.enabled = false;
+            c.clearFlags = CameraClearFlags.SolidColor;
+            c.backgroundColor = new Color(0, 0, 0, 0);
+            c.cullingMask = 1 << IconLayer;
+            c.fieldOfView = 26f;
+            c.nearClipPlane = 0.05f;
+            c.farClipPlane = 30f;
+
+            foreach (var item in Cosmetic.All)
+            {
+                if (item.kind == CosKind.Trail) continue;
+                var mesh = item.kind == CosKind.Hat ? CosMeshes.Hat(item.index) : CosMeshes.Glasses(item.index);
+                var it = world.MakeObj("Item", mesh, headGo.transform, false);
+                var spin = item.kind == CosKind.Hat ? CosMeshes.HatSpinner(item.index) : null;
+                if (spin != null) world.MakeObj("Spin", spin, it.transform, false).transform.localPosition = new Vector3(0, 0.62f, 0);
+                SetLayer(stage, IconLayer);
+
+                Vector3 center = headGo.transform.position + (item.kind == CosKind.Hat ? new Vector3(0, 0.42f, 0) : new Vector3(0, 0.2f, 0));
+                Vector3 front = headGo.transform.rotation * Vector3.forward;
+                float dist = item.kind == CosKind.Hat ? 3.1f : 2.3f;
+                camGo.transform.position = center + (front * 0.85f + Vector3.up * 0.45f + headGo.transform.right * 0.35f).normalized * dist;
+                camGo.transform.LookAt(center);
+
+                var rt = new RenderTexture(160, 160, 16, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+                rt.Create();
+                c.targetTexture = rt;
+                c.Render();
+                icons[item.kind + "_" + item.index] = rt;
+                DestroyImmediate(it);
+            }
+            c.targetTexture = null;
+            Destroy(camGo);
+            Destroy(stage);
+            RenderSettings.fog = fog;
+        }
+
+        Texture Icon(Cosmetic c) => icons.TryGetValue(c.kind + "_" + c.index, out var rt) ? rt : null;
+
+        /// <summary>Trail icon: a little wavy line of the trail's colours.</summary>
+        void DrawTrailIcon(Rect r, int trail)
+        {
+            for (int k = 0; k < 7; k++)
+            {
+                float x = r.x + r.width * (0.12f + k * 0.12f);
+                float y = r.y + r.height * (0.5f + Mathf.Sin(k * 0.9f + clock * 3f) * 0.22f);
+                float s = r.width * (0.08f + (k % 3) * 0.025f);
+                Color col;
+                switch (trail)
+                {
+                    case 1: col = k % 2 == 0 ? Skins.H("7CB342") : Skins.H("C0CA33"); break;
+                    case 2: col = k % 2 == 0 ? Color.white : Skins.H("FFF176"); break;
+                    case 3: col = Skins.H("B3E5FC"); break;
+                    case 4: col = Color.Lerp(Skins.H("FF6F00"), Skins.H("FFD54F"), k / 6f); break;
+                    case 5: col = Skins.H("F06292"); break;
+                    case 6: col = Color.HSVToRGB(k / 7f, 0.7f, 1f); break;
+                    default: col = k % 2 == 0 ? Skins.H("FFD54F") : Color.white; break;
+                }
+                GUI.color = col;
+                GUI.DrawTexture(new Rect(x - s / 2, y - s / 2, s, s), trail == 3 || trail == 2 ? tDot : tWhite);
+            }
+            GUI.color = Color.white;
+        }
+
+        Texture2D tDot;
+        void EnsureDot()
+        {
+            if (tDot != null) return;
+            tDot = new Texture2D(32, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(16, 16));
+                    tDot.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(15.5f - d)));
+                }
+            tDot.Apply();
+        }
+    }
+}

@@ -53,7 +53,8 @@ namespace Snake3D
         float trailT;
         Renderer headR;
         Mesh segMesh;
-        static Mesh sharedSeg, sharedHead, sharedEyes, sharedTongue;
+        static Mesh sharedSeg, sharedTongue;
+        public static Mesh sharedHead, sharedEyes;
         Skin skin;
         float tongueT, nextTongue = 1f, time;
 

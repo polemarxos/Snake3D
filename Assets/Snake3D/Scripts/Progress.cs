@@ -113,7 +113,7 @@ namespace Snake3D
         public Cosmetic(CosKind k, int i, string n, int pts, string ach = null) { kind = k; index = i; name = n; points = pts; this.ach = ach; }
 
         public bool Unlocked => ach != null ? Ach.Has(ach) : Stats.Get(Stats.Points) >= points;
-        public string Need => ach != null ? "Achievement: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
+        public string Need => ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
 
         public static readonly Cosmetic[] All =
         {

@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.4.2",
+    "date": "2026-11-29",
+    "changes": [
+      "Wardrobe: every hat, pair of glasses and trail now has a picture.",
+      "Every map checked for brightness: Candy, Beach, Snow, Desert and Blossom have deeper colours and skies, and nothing looks washed out any more.",
+      "On-screen text has a dark outline, so it's easy to read on light maps."
+    ]
+  },
+  {
     "version": "1.4.1",
     "date": "2026-11-29",
     "changes": [
