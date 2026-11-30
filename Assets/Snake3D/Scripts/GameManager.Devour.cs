@@ -22,12 +22,23 @@ namespace Snake3D
         public float Look => s < 0.06f ? 1.8f : s < 0.2f ? 1.35f : 1f;
     }
 
+    /// <summary>A moving piece of an animated object. Swing: rocks around axis by amp degrees with the walk;
+    /// spin: turns with distance (wheels); wag: rocks with time (tails).</summary>
+    public class EdPart
+    {
+        public Mesh mesh; public Vector3 pivot, axis; public float amp, phase, freq = 1f; public int mode; // 0 still, 1 swing, 2 spin, 3 wag
+        public float radius = 1f;
+    }
+
     public class Edible
     {
         public int id, variant; public EdDef d; public Mesh mesh;
         public Vector2 basePos, p, face; public float dirA, phase, ringR; public int ringSign = 1;
         public Matrix4x4 m;
         public long cell;
+        public float walk, moveAmt; // metres walked so far (drives legs/wheels) and how much it is moving right now (0..1)
+        public bool moving;
+        public EdPart[] parts;      // moving pieces (legs, arms, wings, wheels) for close-up animation
     }
 
     /// <summary>
@@ -38,8 +49,8 @@ namespace Snake3D
     /// </summary>
     public partial class GameManager
     {
-        const float DevR = 425f, DevTime = 600f, EatRatio = 0.95f, StartSize = 0.12f, GrowK = 0.3f;
-        const float ZoneGarden = 80f, ZoneCity = 220f, RoadSub = 150f, RoadCity = 320f;
+        const float DevR = 850f, DevTime = 600f, EatRatio = 0.95f, StartSize = 0.12f, GrowK = 0.45f;
+        const float ZoneGarden = 160f, ZoneCity = 440f, RoadSub = 300f, RoadCity = 640f;
         const float GridCell = 16f, CritCell = 3f, CritEpoch = 120f;
         const float SwallowRatio = 1.05f, MinPreyRatio = 0.25f, DevProtect = 5f, KeepOnDeath = 0.5f;
 
@@ -58,26 +69,30 @@ namespace Snake3D
             new EdDef(EdKind.Frog, "Frog", 0.12f, 0.45f, 0.7f, -1, 0, 0.5f, 1, 0.3f, 1f, true),
             new EdDef(EdKind.Mushroom, "Mushroom", 0.15f, 0.5f, 0.5f, -1, 0, 0.5f),
             new EdDef(EdKind.Flower, "Flower", 0.1f, 0.4f, 0.35f, -1, 0, 1f),
-            // placed once over the world
-            new EdDef(EdKind.Bird, "Bird", 0.2f, 0.45f, 0.2f, 0, 220, 0, 1, 1f, 6f),
-            new EdDef(EdKind.Rat, "Rat", 0.25f, 0.45f, 0.25f, 1, 260, 0, 1, 0.8f, 4f),
-            new EdDef(EdKind.Rabbit, "Rabbit", 0.4f, 0.45f, 0.4f, 0, 120, 0, 1, 1.2f, 6f, true),
-            new EdDef(EdKind.Cat, "Cat", 0.5f, 0.45f, 0.9f, 1, 240, 0, 1, 1f, 8f),
-            new EdDef(EdKind.Dog, "Dog", 0.7f, 0.45f, 1.1f, 1, 240, 0, 1, 1.4f, 10f),
-            new EdDef(EdKind.Human, "Person", 1.7f, 0.25f, 1.4f, 1, 420, 0, 1, 1.3f, 20f),
-            new EdDef(EdKind.Mailbox, "Mailbox", 1.3f, 0.3f, 1.3f, 1, 200, 0),
-            new EdDef(EdKind.Bike, "Bike", 1.8f, 0.4f, 1.5f, 1, 150, 0),
-            new EdDef(EdKind.Bench, "Bench", 2f, 0.45f, 1.6f, 1, 150, 0),
-            new EdDef(EdKind.Lamp, "Street lamp", 4f, 0.08f, 1.2f, 1, 300, 0),
-            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 1, 60, 0, 2, 12f, RoadSub),
-            new EdDef(EdKind.Tree, "Tree", 7f, 0.25f, 2.4f, 1, 500, 0),
-            new EdDef(EdKind.House, "House", 10f, 0.35f, 4.5f, 1, 260, 0),
-            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 2, 80, 0, 2, 14f, RoadCity),
-            new EdDef(EdKind.Bus, "Bus", 12f, 0.3f, 4f, 2, 40, 0, 2, 10f, RoadCity),
-            new EdDef(EdKind.Shop, "Shop", 14f, 0.35f, 5f, 2, 120, 0),
-            new EdDef(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, 2, 80, 0),
-            new EdDef(EdKind.Tower, "Tower", 30f, 0.23f, 7f, 2, 50, 0),
-            new EdDef(EdKind.Skyscraper, "Skyscraper", 60f, 0.22f, 9f, 2, 25, 0),
+            // placed once over the world (about 1.7 km across: 4x the old area, roomier between obstacles)
+            new EdDef(EdKind.Bird, "Bird", 0.2f, 0.45f, 0.2f, 0, 800, 0, 1, 1f, 6f),
+            new EdDef(EdKind.Rat, "Rat", 0.25f, 0.45f, 0.25f, 0, 250, 0, 1, 0.8f, 4f),
+            new EdDef(EdKind.Rat, "Rat", 0.25f, 0.45f, 0.25f, 1, 500, 0, 1, 0.8f, 4f),
+            new EdDef(EdKind.Rabbit, "Rabbit", 0.4f, 0.45f, 0.4f, 0, 500, 0, 1, 1.2f, 6f, true),
+            new EdDef(EdKind.Cat, "Cat", 0.5f, 0.45f, 0.9f, 0, 300, 0, 1, 1f, 8f),
+            new EdDef(EdKind.Cat, "Cat", 0.5f, 0.45f, 0.9f, 1, 900, 0, 1, 1f, 8f),
+            new EdDef(EdKind.Dog, "Dog", 0.7f, 0.45f, 1.1f, 0, 200, 0, 1, 1.4f, 10f),
+            new EdDef(EdKind.Dog, "Dog", 0.7f, 0.45f, 1.1f, 1, 900, 0, 1, 1.4f, 10f),
+            new EdDef(EdKind.Human, "Person", 1.7f, 0.25f, 1.4f, 1, 1600, 0, 1, 1.3f, 20f),
+            new EdDef(EdKind.Human, "Person", 1.7f, 0.25f, 1.4f, 2, 600, 0, 1, 1.3f, 20f),
+            new EdDef(EdKind.Mailbox, "Mailbox", 1.3f, 0.3f, 1.3f, 1, 250, 0),
+            new EdDef(EdKind.Bike, "Bike", 1.8f, 0.4f, 1.5f, 1, 250, 0),
+            new EdDef(EdKind.Bench, "Bench", 2f, 0.45f, 1.6f, 1, 250, 0),
+            new EdDef(EdKind.Lamp, "Street lamp", 4f, 0.08f, 1.2f, 1, 220, 0),
+            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 1, 140, 0, 2, 12f, RoadSub),
+            new EdDef(EdKind.Tree, "Tree", 7f, 0.25f, 2.4f, 1, 450, 0),
+            new EdDef(EdKind.House, "House", 10f, 0.35f, 4.5f, 1, 650, 0),
+            new EdDef(EdKind.Car, "Car", 4.5f, 0.32f, 2.8f, 2, 200, 0, 2, 14f, RoadCity),
+            new EdDef(EdKind.Bus, "Bus", 12f, 0.3f, 4f, 2, 70, 0, 2, 10f, RoadCity),
+            new EdDef(EdKind.Shop, "Shop", 14f, 0.35f, 5f, 2, 300, 0),
+            new EdDef(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, 2, 220, 0),
+            new EdDef(EdKind.Tower, "Tower", 30f, 0.23f, 7f, 2, 130, 0),
+            new EdDef(EdKind.Skyscraper, "Skyscraper", 60f, 0.22f, 9f, 2, 60, 0),
         };
 
         // placed objects (static + movers)
@@ -188,7 +203,7 @@ namespace Snake3D
 
         Edible NewEdible(EdDef d, int id, Vector2 p, float dirA, float phase, int variant)
         {
-            var e = new Edible { id = id, d = d, basePos = p, p = p, dirA = dirA, phase = phase, variant = variant, mesh = EdMeshFor(d.k, variant) };
+            var e = new Edible { id = id, d = d, basePos = p, p = p, dirA = dirA, phase = phase, variant = variant, mesh = EdMeshFor(d.k, variant), parts = EdPartsFor(d.k, variant) };
             e.m = Matrix4x4.TRS(new Vector3(p.x, 0, p.y), Quaternion.Euler(0, dirA * Mathf.Rad2Deg, 0), Vector3.one * d.Scale * d.Look);
             return e;
         }
@@ -293,10 +308,10 @@ namespace Snake3D
             int h = (x * 73856093) ^ (y * 19349663) ^ (epoch * 83492791) ^ devSeed;
             var rng = new System.Random(h);
             int n = rr < ZoneGarden ? 7 : rr < ZoneCity ? 4 : 2;
-            int cellIndex = ((x + 200) * 400 + (y + 200)) & 0x3FFFF;
+            int cellIndex = (x + 300) * 600 + (y + 300); // < 375k for the 1.7 km world
             for (int i = 0; i < n; i++)
             {
-                int id = 10_000_000 + (epoch % 400) * 4_200_000 + cellIndex * 16 + i;
+                int id = 10_000_000 + (epoch % 300) * 6_000_000 + cellIndex * 16 + i;
                 float pick = R01(rng) * critWeightSum;
                 EdDef d = EdDefs[0];
                 foreach (var dd in EdDefs) { if (dd.weight <= 0f) continue; pick -= dd.weight; if (pick <= 0f) { d = dd; break; } }
@@ -311,35 +326,75 @@ namespace Snake3D
         }
 
         // ---------------- motion ----------------
-        void MoveOne(Edible e)
+        /// <summary>
+        /// Walkers stroll round a little loop (so they turn smoothly instead of flipping), stopping now and then to look around.
+        /// Vehicles drive round their ring road. Everything is worked out from the clock, so every phone agrees.
+        /// </summary>
+        void MoveOne(Edible e, float dt)
         {
             var d = e.d;
             Vector2 p, face;
             if (d.move == 1)
             {
-                float x = e.phase + d.speed * devT, len = d.len;
-                float off = Mathf.PingPong(x, len) - len / 2f;
-                bool fwd = (Mathf.FloorToInt(x / len) % 2) == 0;
-                Vector2 dir = new Vector2(Mathf.Cos(e.dirA), Mathf.Sin(e.dirA));
-                p = e.basePos + dir * off;
-                face = fwd ? dir : -dir;
+                float speed = d.speed * (0.8f + 0.15f * e.variant);
+                float walkT = Mathf.Min(d.len * 1.5f / speed, 5f + e.variant * 2f), pause = 1.2f + e.variant * 0.7f;
+                float T = e.phase * 7f + devT, cyc = walkT + pause;
+                float k = Mathf.Floor(T / cyc), r = T - k * cyc;
+                e.moving = r < walkT;
+                float dist = (k * walkT + Mathf.Min(r, walkT)) * speed;
+                float a = d.len * 0.5f, b = d.len * 0.3f;
+                float per = 2f * Mathf.PI * Mathf.Sqrt((a * a + b * b) * 0.5f);
+                float th = 2f * Mathf.PI * dist / per * (e.variant == 1 ? -1f : 1f);
+                float ca = Mathf.Cos(e.dirA), sa = Mathf.Sin(e.dirA);
+                Vector2 lp = new Vector2(a * Mathf.Cos(th), b * Mathf.Sin(th));
+                Vector2 lt = new Vector2(-a * Mathf.Sin(th), b * Mathf.Cos(th)) * (e.variant == 1 ? -1f : 1f);
+                p = e.basePos + new Vector2(lp.x * ca - lp.y * sa, lp.x * sa + lp.y * ca);
+                face = new Vector2(lt.x * ca - lt.y * sa, lt.x * sa + lt.y * ca).normalized;
+                if (!e.moving) { float look = Mathf.Sin(r * 2.2f) * 0.6f; face = new Vector2(face.x * Mathf.Cos(look) - face.y * Mathf.Sin(look), face.x * Mathf.Sin(look) + face.y * Mathf.Cos(look)); }
                 if (p.magnitude > DevR - 3f) p = p.normalized * (DevR - 3f);
+                e.walk = dist;
             }
             else
             {
                 float a = e.phase + e.ringSign * d.speed * devT / e.ringR;
                 p = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * e.ringR;
                 face = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * e.ringSign;
+                e.moving = true;
+                e.walk = d.speed * devT;
             }
+            e.moveAmt = Mathf.MoveTowards(e.moveAmt, e.moving ? 1f : 0f, dt * 4f);
             e.p = p; e.face = face;
-            float hop = d.hop ? Mathf.Abs(Mathf.Sin(devT * 4f + e.phase)) * d.s * 0.4f : 0f;
-            e.m = Matrix4x4.TRS(new Vector3(p.x, hop, p.y), Quaternion.LookRotation(new Vector3(face.x, 0, face.y)), Vector3.one * d.Scale * d.Look);
+            // whole-body motion for small animals (hop, waddle, wriggle); bigger ones animate their legs up close
+            float stride = Mathf.Max(0.01f, d.s * 0.9f);
+            float step = e.walk / stride * Mathf.PI * 2f;
+            float y = 0f, roll = 0f, sz = 1f;
+            if (d.hop) y = Mathf.Abs(Mathf.Sin(step * 0.5f)) * d.s * 0.45f * e.moveAmt;
+            else if (d.k == EdKind.Worm) sz = 1f + Mathf.Sin(step) * 0.15f * e.moveAmt;
+            else if (d.k == EdKind.Mouse || d.k == EdKind.Rat || d.k == EdKind.Beetle || d.k == EdKind.Ant || d.k == EdKind.Ladybug) { roll = Mathf.Sin(step) * 7f * e.moveAmt; y = Mathf.Abs(Mathf.Sin(step)) * d.s * 0.06f * e.moveAmt; }
+            else if (d.move == 1) y = Mathf.Abs(Mathf.Sin(step)) * d.s * 0.03f * e.moveAmt;          // gentle walking bob
+            else y = Mathf.Sin(devT * 9f + e.phase) * d.s * 0.006f;                                    // engines rumble
+            var rot = Quaternion.LookRotation(new Vector3(face.x, 0, face.y)) * Quaternion.Euler(0, 0, roll);
+            float sc = d.Scale * d.Look;
+            e.m = Matrix4x4.TRS(new Vector3(p.x, y, p.y), rot, new Vector3(sc, sc, sc * sz));
         }
 
+        int moveRR;
+
+        /// <summary>Movers near the camera update every frame; far ones take turns (an eighth per frame).</summary>
         void MoveEdibles()
         {
-            foreach (var e in movers) MoveOne(e);
-            foreach (var c in crit.Values) foreach (var e in c.list) if (e.d.move != 0) MoveOne(e);
+            float dt = Time.deltaTime;
+            Vector3 cp = cam != null ? cam.transform.position : Vector3.zero;
+            float nearR = 120f + (snake != null ? snake.size * 30f : 0f), nr2 = nearR * nearR;
+            moveRR = (moveRR + 1) & 7;
+            for (int i = 0; i < movers.Count; i++)
+            {
+                var e = movers[i];
+                float dx = e.basePos.x - cp.x, dz = e.basePos.y - cp.z;
+                if (dx * dx + dz * dz < nr2 || e.d.move == 2) MoveOne(e, dt);
+                else if ((i & 7) == moveRR) MoveOne(e, dt * 8f);
+            }
+            foreach (var c in crit.Values) foreach (var e in c.list) if (e.d.move != 0) MoveOne(e, dt);
         }
 
         // ---------------- drawing (GPU instancing) ----------------
@@ -468,10 +523,34 @@ namespace Snake3D
                 fl.Add(e.m);
                 return;
             }
-            if (!drawLists.TryGetValue(e.mesh, out var l)) { drawLists[e.mesh] = l = new List<Matrix4x4>(); drawGlow[e.mesh] = new List<float>(); drawShadow[e.mesh] = e.d.s >= 1.5f; }
-            l.Add(e.m);
             // things you can eat right now glow softly (pulsing), so food stands out from the grass
-            drawGlow[e.mesh].Add(e.d.s <= drawEatSize ? 0.28f + 0.14f * Mathf.Sin(Time.time * 5f + e.phase) : 0f);
+            float glow = e.d.s <= drawEatSize ? 0.28f + 0.14f * Mathf.Sin(Time.time * 5f + e.phase) : 0f;
+            if (e.parts != null && dist < 25f + 30f * e.d.s)
+            {
+                // close up: legs, arms, wings and wheels move
+                float step = e.walk / Mathf.Max(0.01f, e.d.s * 0.9f) * Mathf.PI * 2f;
+                foreach (var pt in e.parts)
+                {
+                    Matrix4x4 m = e.m;
+                    if (pt.mode != 0)
+                    {
+                        float ang = pt.mode == 1 ? pt.amp * Mathf.Sin(step * pt.freq + pt.phase) * e.moveAmt
+                                  : pt.mode == 2 ? e.walk / (pt.radius * e.d.Scale) * Mathf.Rad2Deg
+                                  : pt.amp * Mathf.Sin(Time.time * pt.freq + pt.phase + e.phase);
+                        m = e.m * Matrix4x4.Translate(pt.pivot) * Matrix4x4.Rotate(Quaternion.AngleAxis(ang, pt.axis)) * Matrix4x4.Translate(-pt.pivot);
+                    }
+                    AddDraw(pt.mesh, m, glow, e.d.s >= 1.5f);
+                }
+                return;
+            }
+            AddDraw(e.mesh, e.m, glow, e.d.s >= 1.5f);
+        }
+
+        void AddDraw(Mesh mesh, Matrix4x4 m, float glow, bool shadow)
+        {
+            if (!drawLists.TryGetValue(mesh, out var l)) { drawLists[mesh] = l = new List<Matrix4x4>(); drawGlow[mesh] = new List<float>(); drawShadow[mesh] = shadow; }
+            l.Add(m);
+            drawGlow[mesh].Add(glow);
         }
 
         // ---------------- growth / eating ----------------
@@ -543,7 +622,7 @@ namespace Snake3D
                 if (can) { if (eat == null || e.d.s > eat.d.s) eat = e; continue; }
                 if (s.ghostT > 0f) continue; // ghost: glide through things that are too big
                 Vector2 n = dv.sqrMagnitude > 1e-6f ? dv.normalized : -new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
-                s.DeflectFrom(n);
+                SlideAlong(s, n); // glide round obstacles instead of bouncing back
                 s.pos = new Vector3(e.p.x + n.x * (reach + 0.02f * s.size), 0, e.p.y + n.y * (reach + 0.02f * s.size));
                 if (s == snake && bounceCd <= 0f) { bounceCd = 0.8f; Sfx.I.Play("tick", 0.4f, 0.6f); Note("Too big to eat yet: " + e.d.name + " needs size " + SizeText(e.d.s / EatRatio), 1.6f); }
             }
@@ -584,6 +663,18 @@ namespace Snake3D
                 return null;
             }
             return null;
+        }
+
+        /// <summary>Turns the snake to run along the surface it hit (keeps most of its direction), so obstacles don't stop you dead.</summary>
+        static void SlideAlong(Snake s, Vector2 n)
+        {
+            Vector2 d = new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
+            float dot = Vector2.Dot(d, n);
+            if (dot >= 0f) return;
+            Vector2 t = d - n * dot;
+            if (t.sqrMagnitude < 0.04f) t = new Vector2(-n.y, n.x) * (Vector2.Dot(new Vector2(-n.y, n.x), d) >= 0f ? 1f : -1f);
+            s.heading = Mathf.Atan2(t.x, t.y);
+            s.selfSafeT = 1.5f;
         }
 
         static string SizeText(float s) => s < 1f ? Mathf.RoundToInt(s * 100f) + " cm" : s.ToString(s < 10f ? "0.0" : "0") + " m";
@@ -972,6 +1063,124 @@ namespace Snake3D
 
         // ---------------- meshes (built at their "design" size, scaled per instance) ----------------
         static Matrix4x4 ET(float x, float y, float z, float ry = 0, float sx = 1, float sy = 1, float sz = 1) => Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.Euler(0, ry, 0), new Vector3(sx, sy, sz));
+
+        static readonly Dictionary<string, EdPart[]> edParts = new Dictionary<string, EdPart[]>();
+
+        static EdPart Part(MB mb, string key, int mode = 0, Vector3 pivot = default, Vector3 axis = default, float amp = 0f, float phase = 0f, float freq = 1f, float radius = 1f)
+            => new EdPart { mesh = mb.Build(key), mode = mode, pivot = pivot, axis = axis, amp = amp, phase = phase, freq = freq, radius = radius };
+
+        /// <summary>The same models as EdMeshFor, split into moving pieces (only for people, cats, dogs, birds, cars and buses).</summary>
+        static EdPart[] EdPartsFor(EdKind k, int variant)
+        {
+            if (k != EdKind.Human && k != EdKind.Cat && k != EdKind.Dog && k != EdKind.Bird && k != EdKind.Car && k != EdKind.Bus) return null;
+            string key = "p" + k + "_" + variant;
+            if (edParts.TryGetValue(key, out var have)) return have;
+            var list = new List<EdPart>();
+            var r = new System.Random((int)k * 31 + variant);
+            Color[] shirts = { Skins.H("E53935"), Skins.H("1E88E5"), Skins.H("FDD835"), Skins.H("43A047"), Skins.H("8E24AA"), Skins.H("FB8C00") };
+            Color[] cars = { Skins.H("E53935"), Skins.H("1E88E5"), Skins.H("FAFAFA"), Skins.H("FDD835"), Skins.H("263238"), Skins.H("43A047") };
+            Color skin = new[] { Skins.H("F1C27D"), Skins.H("E0AC69"), Skins.H("8D5524"), Skins.H("FFDBAC") }[r.Next(4)];
+            MB mb;
+            switch (k)
+            {
+                case EdKind.Human:
+                {
+                    Color shirt = shirts[variant * 2 % shirts.Length], pants = new[] { Skins.H("283593"), Skins.H("4E342E"), Skins.H("37474F") }[variant];
+                    mb = new MB();
+                    Kit.Box(mb, ET(0, 0.87f, 0), new Vector3(0.36f, 0.55f, 0.22f), shirt);
+                    Kit.Ico(mb, ET(0, 1.3f, 0, 0, 0.15f, 0.16f, 0.15f), 1, skin, 0, 0.05f, 1);
+                    Kit.Ico(mb, ET(0, 1.38f, -0.03f, 0, 0.16f, 0.1f, 0.16f), 1, new[] { Skins.H("3E2723"), Skins.H("FBC02D"), Skins.H("212121") }[variant], 0, 0.05f, 2);
+                    list.Add(Part(mb, key + "b"));
+                    for (int sg = -1; sg <= 1; sg += 2)
+                    {
+                        mb = new MB(); Kit.Box(mb, ET(sg * 0.08f, 0.3f, 0), new Vector3(0.12f, 0.6f, 0.14f), pants);
+                        list.Add(Part(mb, key + "l" + sg, 1, new Vector3(sg * 0.08f, 0.6f, 0), Vector3.right, 32f, sg < 0 ? 0f : Mathf.PI));
+                        mb = new MB(); Kit.Box(mb, ET(sg * 0.24f, 0.85f, 0), new Vector3(0.1f, 0.5f, 0.12f), shirt * 0.9f);
+                        list.Add(Part(mb, key + "a" + sg, 1, new Vector3(sg * 0.24f, 1.08f, 0), Vector3.right, 26f, sg < 0 ? Mathf.PI : 0f));
+                    }
+                    break;
+                }
+                case EdKind.Cat:
+                case EdKind.Dog:
+                {
+                    bool dog = k == EdKind.Dog;
+                    float s = dog ? 1.25f : 1f;
+                    Color fur = dog ? new[] { Skins.H("8D6E63"), Skins.H("D7CCC8"), Skins.H("3E2723") }[variant] : new[] { Skins.H("FF9800"), Skins.H("9E9E9E"), Skins.H("212121") }[variant];
+                    mb = new MB();
+                    Kit.Ico(mb, ET(0, 0.3f * s, 0, 0, 0.2f * s, 0.2f * s, 0.38f * s), 1, fur, 0, 0.1f, 1);
+                    Kit.Ico(mb, ET(0, 0.48f * s, 0.34f * s, 0, 0.17f * s, 0.16f * s, 0.17f * s), 1, fur, 0, 0.1f, 2);
+                    for (int sg = -1; sg <= 1; sg += 2)
+                    {
+                        if (dog) Kit.Ico(mb, ET(sg * 0.13f * s, 0.5f * s, 0.3f * s, 0, 0.05f * s, 0.12f * s, 0.07f * s), 0, fur * 0.8f, 0, 0.05f, 3);
+                        else Kit.Cone(mb, ET(sg * 0.09f, 0.6f, 0.32f), 4, 0.06f, 0f, 0.12f, fur, 0.05f, 3);
+                        Kit.Ico(mb, ET(sg * 0.07f * s, 0.52f * s, 0.49f * s, 0, 0.03f * s, 0.03f * s, 0.03f * s), 0, Skins.H("111111"), 0, 0, 4);
+                    }
+                    list.Add(Part(mb, key + "b"));
+                    for (int sg = -1; sg <= 1; sg += 2)
+                        for (int fb = -1; fb <= 1; fb += 2)
+                        {
+                            mb = new MB(); Kit.Cone(mb, ET(sg * 0.1f * s, 0f, fb * 0.22f * s), 5, 0.05f * s, 0.05f * s, 0.2f * s, fur * 0.9f, 0.05f, 5);
+                            list.Add(Part(mb, key + "g" + sg + fb, 1, new Vector3(sg * 0.1f * s, 0.2f * s, fb * 0.22f * s), Vector3.right, 34f, sg * fb > 0 ? 0f : Mathf.PI));
+                        }
+                    mb = new MB();
+                    Kit.Box(mb, Matrix4x4.TRS(new Vector3(0, 0.4f * s, -0.42f * s), Quaternion.Euler(-40, 0, 0), Vector3.one), new Vector3(0.05f, 0.05f, 0.3f) * s, fur);
+                    list.Add(Part(mb, key + "t", 3, new Vector3(0, 0.32f * s, -0.32f * s), Vector3.up, dog ? 35f : 20f, 0f, dog ? 12f : 4f));
+                    break;
+                }
+                case EdKind.Bird:
+                {
+                    Color c = new[] { Skins.H("6D4C41"), Skins.H("1565C0"), Skins.H("F44336") }[variant];
+                    mb = new MB();
+                    Kit.Ico(mb, ET(0, 0.05f, 0, 0, 0.045f, 0.045f, 0.07f), 1, c, 0, 0.08f, 1);
+                    Kit.Ico(mb, ET(0, 0.09f, 0.06f, 0, 0.035f, 0.035f, 0.035f), 1, c, 0, 0.08f, 2);
+                    Kit.Cone(mb, Matrix4x4.TRS(new Vector3(0, 0.09f, 0.09f), Quaternion.Euler(90, 0, 0), Vector3.one), 4, 0.01f, 0f, 0.03f, Skins.H("FFB300"));
+                    Kit.Box(mb, ET(0, 0.06f, -0.09f), new Vector3(0.04f, 0.008f, 0.06f), c * 0.8f);
+                    list.Add(Part(mb, key + "b"));
+                    for (int sg = -1; sg <= 1; sg += 2)
+                    {
+                        mb = new MB(); Kit.Ico(mb, ET(sg * 0.05f, 0.07f, -0.01f, 0, 0.04f, 0.01f, 0.06f), 0, c * 0.85f, 0, 0.05f, 3);
+                        list.Add(Part(mb, key + "w" + sg, 3, new Vector3(sg * 0.02f, 0.07f, 0), Vector3.forward * sg, 35f, 0f, 9f)); // flutter
+                    }
+                    break;
+                }
+                case EdKind.Car:
+                case EdKind.Bus:
+                {
+                    bool bus = k == EdKind.Bus;
+                    mb = new MB();
+                    if (bus)
+                    {
+                        Kit.Box(mb, ET(0, 1.05f, 0), new Vector3(1.7f, 1.6f, 4.4f), Skins.H("FDD835"));
+                        Kit.Box(mb, ET(0, 1.35f, 0), new Vector3(1.72f, 0.55f, 3.9f), Skins.H("90CAF9"));
+                        Kit.Box(mb, ET(0, 0.45f, 0), new Vector3(1.72f, 0.1f, 4.4f), Skins.H("212121"));
+                    }
+                    else
+                    {
+                        Color c = cars[(variant * 2 + 1) % cars.Length];
+                        Kit.Box(mb, ET(0, 0.48f, 0), new Vector3(1.3f, 0.5f, 2.6f), c);
+                        Kit.Box(mb, ET(0, 0.9f, -0.15f), new Vector3(1.15f, 0.45f, 1.3f), c * 0.95f);
+                        Kit.Box(mb, ET(0, 0.92f, 0.52f), new Vector3(1.05f, 0.35f, 0.06f), Skins.H("90CAF9"));
+                        Kit.Box(mb, ET(0, 0.92f, -0.81f), new Vector3(1.05f, 0.35f, 0.06f), Skins.H("90CAF9"));
+                        Kit.Box(mb, ET(0.4f, 0.55f, 1.31f), new Vector3(0.25f, 0.12f, 0.02f), Skins.H("FFF9C4"));
+                        Kit.Box(mb, ET(-0.4f, 0.55f, 1.31f), new Vector3(0.25f, 0.12f, 0.02f), Skins.H("FFF9C4"));
+                    }
+                    list.Add(Part(mb, key + "b"));
+                    float wx = bus ? 0.8f : 0.6f, wy = bus ? 0.35f : 0.28f, wz = bus ? 1.5f : 0.85f, wl = bus ? 0.25f : 0.22f;
+                    for (int sg = -1; sg <= 1; sg += 2)
+                        for (int fb = -1; fb <= 1; fb += 2)
+                        {
+                            mb = new MB();
+                            Kit.Cone(mb, Matrix4x4.TRS(new Vector3(sg * wx, wy, fb * wz), Quaternion.Euler(0, 0, 90), Vector3.one), 8, wy, wy, wl, Skins.H("212121"));
+                            Kit.Box(mb, Matrix4x4.TRS(new Vector3(sg * (wx + 0.01f), wy, fb * wz), Quaternion.identity, Vector3.one), new Vector3(0.03f, wy * 1.2f, wy * 0.3f), Skins.H("9E9E9E")); // hub stripe shows the spin
+                            list.Add(Part(mb, key + "w" + sg + fb, 2, new Vector3(0, wy, fb * wz), Vector3.right, 0f, 0f, 1f, wy));
+                        }
+                    break;
+                }
+            }
+            var arr = list.ToArray();
+            edParts[key] = arr;
+            return arr;
+        }
 
         static Mesh EdMeshFor(EdKind k, int variant)
         {

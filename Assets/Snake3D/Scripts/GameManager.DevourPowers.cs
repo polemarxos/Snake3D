@@ -4,19 +4,18 @@ namespace Snake3D
 {
     /// <summary>
     /// Devour power-ups: each phone spawns its own, only for its own player, near the snake and scaled to its size.
-    /// Magnet = grab food from further away, Shield = can't be swallowed (and no tail bites) for 10 s,
-    /// Double = twice the growth, Ghost = glide through big things and snakes, Golden = instant growth.
+    /// Only Magnet (grab food from further away) and Double growth drop.
     /// </summary>
     public partial class GameManager
     {
         bool devRelax;
         float devPowerT, devShieldT;
-        static readonly FoodKind[] DevPowerKinds = { FoodKind.Magnet, FoodKind.Shield, FoodKind.Double, FoodKind.Ghost, FoodKind.Golden };
+        static readonly FoodKind[] DevPowerKinds = { FoodKind.Magnet, FoodKind.Double };
 
         void DevPowersReset()
         {
             world.ClearFood();
-            devPowerT = Random.Range(8f, 14f);
+            devPowerT = Random.Range(5f, 9f);
             devShieldT = 0f;
         }
 
@@ -36,8 +35,8 @@ namespace Snake3D
             devPowerT -= dt;
             if (devPowerT <= 0f)
             {
-                devPowerT = Random.Range(12f, 20f);
-                if (world.foods.Count < 2) SpawnDevPower(sz);
+                devPowerT = Random.Range(7f, 12f);
+                if (world.foods.Count < 3) SpawnDevPower(sz);
             }
         }
 

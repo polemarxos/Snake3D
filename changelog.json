@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour world is 4x bigger (about 1.7 km across): the garden, suburbs and city all have far more room between obstacles.",
+      "Devour: many more animals to eat - about 1,200 cats, 1,100 dogs, 800 birds, 750 rats and 500 rabbits, with cats, dogs and rats now in the garden too, plus 2,200 people.",
+      "Devour: you grow about 50% faster from every bite.",
+      "Devour: running into something too big now slides you along it instead of bouncing you back, so it's much easier to move around.",
+      "Devour animations: people swing their arms and legs, cats and dogs walk on four legs and wag their tails, birds flutter, cars and buses turn their wheels. Animals stroll in smooth loops, stop now and then to look around, and small critters hop, waddle and wriggle.",
+      "Devour power-ups: only Magnet and Double growth drop now, and they turn up more often (up to 3 at a time)."
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-11-30",
     "changes": [

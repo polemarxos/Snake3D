@@ -183,7 +183,7 @@ namespace Snake3D
 
             // Terrain
             var g = new MB();
-            float ext = Mathf.Max(130f, R + 200f), step = R > 100f ? 10f : 2.6f;
+            float ext = R > 100f ? R + 80f * Big + 60f : Mathf.Max(130f, R + 200f), step = R > 100f ? 20f : 2.6f; // huge Devour world: ground reaches under the far forest
             Color g1 = B.g1, g2 = B.g2, g3 = B.g3;
             for (float x = -ext; x < ext; x += step)
                 for (float z = -ext; z < ext; z += step)
