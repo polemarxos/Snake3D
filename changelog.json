@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.1",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour magnet: everything you can eat within range now flies through the air into your snake's mouth. The range grows with your size: about 1.6 m at 12 cm, 6 m at 1 m and 50 m at 10 m."
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-11-30",
     "changes": [

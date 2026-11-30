@@ -38,6 +38,7 @@ namespace Snake3D
         public long cell;
         public float walk, moveAmt; // metres walked so far (drives legs/wheels) and how much it is moving right now (0..1)
         public bool moving;
+        public bool pulled; public float pullD0; // being sucked toward a snake's mouth by a magnet
         public EdPart[] parts;      // moving pieces (legs, arms, wings, wheels) for close-up animation
     }
 
@@ -149,7 +150,7 @@ namespace Snake3D
         void ClearDevour()
         {
             devActive = false;
-            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null; brains.Clear(); devRelax = false; devShieldT = 0f;
+            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); pulling.Clear(); devAll = null; brains.Clear(); devRelax = false; devShieldT = 0f;
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
@@ -260,6 +261,12 @@ namespace Snake3D
                         if (s != null && s.alive && (s.HeadXZ - e.p).magnitude < e.d.rad + HeadR(s) + 1f) { blocked = true; break; }
                 if (blocked) { regrow.Add(new KeyValuePair<float, Edible>(devT + 5f, e)); continue; }
                 devEaten.Remove(e.id);
+                e.pulled = false;
+                if (e.d.move == 0)
+                {
+                    e.p = e.basePos; // a magnet may have dragged it away before it was eaten
+                    e.m = Matrix4x4.TRS(new Vector3(e.p.x, 0, e.p.y), Quaternion.Euler(0, e.dirA * Mathf.Rad2Deg, 0), Vector3.one * e.d.Scale * e.d.Look);
+                }
                 AddEdible(e);
                 if (e.d.s >= 0.5f) world.Puff(new Vector3(e.p.x, 0.2f * e.d.s, e.p.y), Skins.H("C5E1A5"), 0.25f * e.d.s, 0.3f * e.d.s, 0.6f, 0.3f);
             }
@@ -332,6 +339,7 @@ namespace Snake3D
         /// </summary>
         void MoveOne(Edible e, float dt)
         {
+            if (e.pulled) return; // the magnet is moving it
             var d = e.d;
             Vector2 p, face;
             if (d.move == 1)
@@ -616,7 +624,7 @@ namespace Snake3D
             foreach (var e in nearBuf)
             {
                 bool can = e.d.s <= s.size * EatRatio;
-                float reach = e.d.rad + hr + (can && s.magnetT > 0f ? 3f * hr : 0f); // magnet: grab food from further away
+                float reach = e.d.rad + hr;
                 Vector2 dv = h - e.p;
                 if (dv.sqrMagnitude > reach * reach) continue;
                 if (can) { if (eat == null || e.d.s > eat.d.s) eat = e; continue; }
@@ -675,6 +683,51 @@ namespace Snake3D
             if (t.sqrMagnitude < 0.04f) t = new Vector2(-n.y, n.x) * (Vector2.Dot(new Vector2(-n.y, n.x), d) >= 0f ? 1f : -1f);
             s.heading = Mathf.Atan2(t.x, t.y);
             s.selfSafeT = 1.5f;
+        }
+
+        // ---------------- magnet ----------------
+        readonly List<Edible> pulling = new List<Edible>();
+
+        /// <summary>How far the magnet reaches: grows with the snake (1.6 m at 12 cm, 6 m at 1 m, 51 m at 10 m).</summary>
+        static float MagnetRange(float size) => 1f + size * 5f;
+
+        /// <summary>While the magnet is on, everything you could eat within range flies into your mouth.</summary>
+        void MagnetTick(Snake s, float dt, bool online)
+        {
+            if (s == null || !s.alive) { foreach (var e in pulling) e.pulled = false; pulling.Clear(); return; }
+            Vector2 h = s.HeadXZ;
+            if (s.magnetT > 0f)
+            {
+                float rng = MagnetRange(s.size), r2 = rng * rng;
+                Near(h, rng);
+                foreach (var e in nearBuf)
+                    if (!e.pulled && e.d.s <= s.size * EatRatio && (e.p - h).sqrMagnitude < r2)
+                    { e.pulled = true; e.pullD0 = Mathf.Max(0.01f, (e.p - h).magnitude); pulling.Add(e); }
+            }
+            Vector2 fwd = new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
+            Vector2 mouth = h + fwd * 0.3f * s.size;
+            float mouthY = 0.45f * s.size;
+            for (int i = pulling.Count - 1; i >= 0; i--)
+            {
+                var e = pulling[i];
+                if (!edById.ContainsKey(e.id)) { e.pulled = false; pulling.RemoveAt(i); continue; }
+                Vector2 to = mouth - e.p;
+                float d = to.magnitude;
+                float step = ((3f + 6f * s.size) + d * 4f) * dt; // speeds up the closer... and the bigger you are
+                if (d <= step || d < HeadR(s) * 0.8f)
+                {
+                    pulling.RemoveAt(i);
+                    int id = e.id;
+                    DevEat(s, e);
+                    if (online) { if (isHost) Send(new NetMsg { k = "edx", fd = new[] { id }, p = s.id }); else Send(new NetMsg { k = "ed", i = id, p = s.id }); }
+                    continue;
+                }
+                e.p += to / d * step;
+                float t = 1f - Mathf.Clamp01(d / e.pullD0);           // 0 at start, 1 at the mouth
+                float y = Mathf.Lerp(0f, mouthY, t) + Mathf.Sin(t * Mathf.PI) * 0.3f * s.size;
+                float sc = e.d.Scale * e.d.Look * Mathf.Lerp(1f, 0.45f, t);
+                e.m = Matrix4x4.TRS(new Vector3(e.p.x, y, e.p.y), Quaternion.Euler(t * 200f, Time.time * 400f + e.phase * 50f, 0), Vector3.one * sc);
+            }
         }
 
         static string SizeText(float s) => s < 1f ? Mathf.RoundToInt(s * 100f) + " cm" : s.ToString(s < 10f ? "0.0" : "0") + " m";
@@ -883,6 +936,7 @@ namespace Snake3D
             RegrowTick();
             StreamCritters(soloSnakes);
             MoveEdibles();
+            MagnetTick(snake, dt, false);
             foreach (var s in new List<Snake>(soloSnakes))
             {
                 if (s == null) continue;
@@ -1504,6 +1558,7 @@ namespace Snake3D
             if (playing) { RegrowTick(); DevPowersTick(dt); }
             StreamCritters(allSnakes);
             MoveEdibles();
+            if (playing) MagnetTick(snake, dt, true);
             foreach (var pid in new List<string>(order))
             {
                 if (!members.TryGetValue(pid, out var m)) continue;
