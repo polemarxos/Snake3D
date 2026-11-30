@@ -96,7 +96,23 @@ namespace Snake3D
             new Skin("Ocean", 750, (i, t) => Color.Lerp(H("1E88E5"), H("7FE3F0"), 0.5f + 0.5f * Mathf.Sin(i * 0.5f))),
             new Skin("Rainbow", 1000, (i, t) => Color.HSVToRGB(Mathf.Repeat(i * 0.03f - t * 0.25f, 1f), 0.65f, 0.97f)),
             new Skin("Golden", 2000, (i, t) => Color.Lerp(H("E9B320"), H("FFF2A8"), 0.5f + 0.5f * Mathf.Sin(i * 0.6f - t * 5f))),
+            new Skin("Zebra", 150, (i, t) => i % 2 == 0 ? H("F5F5F5") : H("1C1C1C")),
+            new Skin("Candy Cane", 300, (i, t) => i % 2 == 0 ? H("E53935") : H("FFFFFF")),
+            new Skin("Bee", 400, (i, t) => (i / 2) % 2 == 0 ? H("FDD835") : H("212121")),
+            new Skin("Mint Chip", 600, (i, t) => Hash(i) < 0.3f ? H("5D4037") : H("A5E8C8")),
+            new Skin("Tiger", 850, (i, t) => i % 3 == 0 ? H("1A1A1A") : Color.Lerp(H("FF8F00"), H("FFB74D"), Hash(i + 7) * 0.6f)),
+            new Skin("Flamingo", 1200, (i, t) => Color.Lerp(H("F48FB1"), H("FF80AB"), Mathf.PingPong(i * 0.12f, 1f))),
+            new Skin("Camo", 1500, (i, t) => new[] { H("4B5320"), H("6B8E23"), H("8B7D5A"), H("3B2F1E") }[(int)(Hash(i / 2) * 3.99f)]),
+            new Skin("Ice", 1800, (i, t) => Color.Lerp(H("E1F5FE"), H("81D4FA"), 0.5f + 0.5f * Mathf.Sin(i * 0.8f + t * 2f))),
+            new Skin("Toxic", 2500, (i, t) => (i / 2) % 2 == 0 ? Color.Lerp(H("76FF03"), H("B2FF59"), 0.5f + 0.5f * Mathf.Sin(t * 4f + i)) : H("1B1B1B")),
+            new Skin("Neon", 3000, (i, t) => i % 2 == 0 ? Color.Lerp(H("FF1493"), H("FF80C0"), 0.5f + 0.5f * Mathf.Sin(t * 6f)) : Color.Lerp(H("00E5FF"), H("80F4FF"), 0.5f + 0.5f * Mathf.Sin(t * 6f + 3f))),
+            new Skin("Lava", 3500, (i, t) => Color.Lerp(H("4A0E0E"), H("FF6D00"), Mathf.Clamp01(0.5f + 0.6f * Mathf.Sin(i * 0.7f - t * 3f)))),
+            new Skin("Midnight", 4500, (i, t) => Color.Lerp(H("0D1021"), H("3949AB"), Mathf.Pow(0.5f + 0.5f * Mathf.Sin(i * 0.4f - t * 2.5f), 4f))),
+            new Skin("Galaxy", 6000, (i, t) => Hash(i * 3 + 1) < 0.18f ? H("FFFFFF") : Color.Lerp(H("2A0845"), H("1565C0"), 0.5f + 0.5f * Mathf.Sin(i * 0.3f - t))),
         };
+
+        /// <summary>Stable pseudo-random 0..1 per segment (for spots, camo patches and stars).</summary>
+        static float Hash(int i) { float x = Mathf.Sin(i * 12.9898f + 4.1f) * 43758.5453f; return x - Mathf.Floor(x); }
 
         public static Skin Current
         {
