@@ -1126,7 +1126,8 @@ namespace Snake3D
 
         void DrawOnlineHud()
         {
-            Label(R(0, 30, VW, 90), roomMode == 4 ? "SIZE " + SizeText(snake.size) : score.ToString(), sBig);
+            if (roomMode == 4) Label(R(0, 30, VW, 90), "SIZE " + SizeText(snake.size), new GUIStyle(sBig) { fontSize = F(62) });
+            else Label(R(0, 30, VW, 90), score.ToString(), sBig);
             int secs = Mathf.Max(0, Mathf.CeilToInt(matchLeft));
             Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 15 ? Skins.H("FF8A65") : Color.white);
 
@@ -1138,7 +1139,7 @@ namespace Snake3D
             for (int i = 0; i < list.Count; i++)
             {
                 var m = list[i];
-                float y = 34 + i * 38;
+                float y = (roomMode == 4 ? 204 : 34) + i * 38; // Devour: below the wide SIZE line and the "Next" hint
                 GUI.color = roomMode == 1 && m.team >= 0 ? TeamCol[m.team] : Skins.All[m.sk].Seg(0, clock);
                 GUI.DrawTexture(R(24, y + 8, 22, 22), tWhite);
                 GUI.color = Color.white;

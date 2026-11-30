@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.15.3",
+    "date": "2026-11-30",
+    "changes": [
+      "Fixed doubled, blurry text wherever part of a line is bold (award pop-ups, the best scores on the main menu, coins in the wardrobe). The outline was drawn in normal weight under bold letters.",
+      "The daily challenge pop-up now says DAILY CHALLENGE (not AWARD EARNED) and shows the right reward, +50 coins.",
+      "Main menu: the line under CLASSIC / DEVOUR / RELAX no longer wraps into the DAILY button.",
+      "Long messages at the bottom of the screen grow their box instead of spilling out of it.",
+      "Devour: the SIZE line is a bit smaller so it never touches the pause button, and online the scoreboard sits below it instead of overlapping."
+    ]
+  },
+  {
     "version": "1.15.2",
     "date": "2026-11-30",
     "changes": [

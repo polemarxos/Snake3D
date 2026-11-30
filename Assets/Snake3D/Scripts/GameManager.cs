@@ -531,7 +531,7 @@ namespace Snake3D
                 int streak = Daily.Complete();
                 AddPoints(500);
                 Save.Coins = Save.Coins + 50;
-                Ach.Toasts.Enqueue("<b>Daily challenge done!</b>\n+500 points  ·  +100 coins  ·  streak " + streak + (streak == 1 ? " day" : " days"));
+                Ach.Toasts.Enqueue("<b>Daily challenge done!</b>\n+500 points  ·  +50 coins  ·  streak " + streak + (streak == 1 ? " day" : " days"));
                 AddPopup(snake.pos, "DAILY DONE!", Skins.H("FFD54F"), 1.4f);
                 now = true;
             }
@@ -797,8 +797,9 @@ namespace Snake3D
 
         static string StripColor(string s)
         {
-            if (s.IndexOf('<') < 0) return s;
-            return System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
+            // only drop colour tags: <b> must stay, or the outline is drawn in a thinner font than the text and looks doubled
+            if (s.IndexOf("<color", System.StringComparison.Ordinal) < 0) return s;
+            return System.Text.RegularExpressions.Regex.Replace(s, "</?color[^>]*>", "");
         }
 
         bool Btn(Rect r, string s, GUIStyle st = null)
@@ -833,7 +834,8 @@ namespace Snake3D
             if (!string.IsNullOrEmpty(netNote) && Time.unscaledTime < netNoteUntil)
             {
                 var ns = new GUIStyle(sText) { fontSize = F(28), fontStyle = FontStyle.Bold };
-                Rect nr = R(40, VH - 250, VW - 80, 70);
+                float nh = Mathf.Max(70f * ui, ns.CalcHeight(new GUIContent(netNote), (VW - 100) * ui) + 16f * ui); // long notes wrap: grow the box
+                Rect nr = new Rect(40 * ui, (VH - 250) * ui - (nh - 70f * ui), (VW - 80) * ui, nh);
                 GUI.color = new Color(0, 0, 0, 0.45f); GUI.DrawTexture(nr, tWhite); GUI.color = Color.white;
                 Label(nr, netNote, ns);
             }
@@ -856,7 +858,7 @@ namespace Snake3D
             if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) StartGame(Mode.Classic);
             if (Btn(R(x3 + w3 + 10, y, w3, bh), "DEVOUR", midSel)) StartDevourSolo();
             if (Btn(R(x3 + 2 * (w3 + 10), y, w3, bh), "RELAX", mid)) StartDevourSolo(true);
-            Label(R(cx - bw / 2 - 90, y + bh + 2, bw + 180, 36), "Classic: don't crash  ·  Devour: eat smaller things  ·  Relax: Devour, no timer", new GUIStyle(sSmall) { fontSize = F(20) });
+            Label(R(cx - bw / 2 - 90, y + bh + 2, bw + 180, 36), "Devour: eat smaller things  ·  Relax: no timer", new GUIStyle(sSmall) { fontSize = F(21), wordWrap = false });
             y += bh + 56;
             bool dd = Daily.DoneToday;
             if (Btn(R(cx - bw / 2, y, bw, bh), dd ? "DAILY  DONE" : "DAILY CHALLENGE", dd ? sBtnOff : sBtn)) StartGame(Mode.Classic, true);
@@ -1034,7 +1036,7 @@ namespace Snake3D
             GUI.color = new Color(1, 1, 1, a);
             GUI.Box(r, GUIContent.none, sBtnSel);
             var st = new GUIStyle(sText) { fontSize = F(27), richText = true };
-            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
+            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : toast.StartsWith("<b>Daily") ? "DAILY CHALLENGE" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
             Label(new Rect(r.x + 10 * ui, r.y + 38 * ui, r.width - 20 * ui, 86 * ui), toast, st);
             GUI.color = Color.white;
         }

@@ -1456,7 +1456,7 @@ namespace Snake3D
         // ---------------- HUD / results ----------------
         void DrawDevourHud()
         {
-            Label(R(0, 30, VW, 90), "SIZE " + SizeText(snake.size), sBig);
+            Label(R(0, 30, VW, 90), "SIZE " + SizeText(snake.size), new GUIStyle(sBig) { fontSize = F(62) });
             int secs = Mathf.Max(0, Mathf.CeilToInt(devLeft));
             if (devRelax) Label(R(0, 112, VW, 44), "RELAX", sMid, Skins.H("B9F6CA"));
             else Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 30 ? Skins.H("FF8A65") : Color.white);
