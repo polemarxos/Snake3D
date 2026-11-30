@@ -128,12 +128,13 @@ namespace Snake3D
             int id = 1;
             foreach (var d in EdDefs)
                 for (int i = 0; i < d.count; i++) PlaceEdible(d, rng, id++);
+            DevPowersReset();
         }
 
         void ClearDevour()
         {
             devActive = false;
-            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null; brains.Clear();
+            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null; brains.Clear(); devRelax = false; devShieldT = 0f;
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
@@ -377,8 +378,11 @@ namespace Snake3D
             foreach (var l in drawGlow.Values) l.Clear();
             drawEatSize = snake != null ? snake.size * EatRatio : 0f;
             if (drawMpb == null) drawMpb = new MaterialPropertyBlock();
+            foreach (var l in fadeLists.Values) l.Clear();
             Vector3 cp = cam.transform.position;
             float far = cam.farClipPlane;
+            fadeOn = snake != null && SystemInfo.supportsInstancing && FadeMat() != null;
+            if (fadeOn) fadeTo = snake.pos + Vector3.up * 0.45f * snake.size;
             foreach (var e in edibles) Queue(e, cp, far);
             foreach (var c in crit.Values) foreach (var e in c.list) Queue(e, cp, far);
             if (devMat == null)
@@ -404,6 +408,53 @@ namespace Snake3D
                     Graphics.DrawMeshInstanced(kv.Key, 0, mat, drawBuf, n, drawMpb, shadows, true);
                 }
             }
+            if (!fadeOn) return;
+            foreach (var kv in fadeLists)
+            {
+                var list = kv.Value;
+                for (int i = 0; i < list.Count; i += 1023)
+                {
+                    int n = Mathf.Min(1023, list.Count - i);
+                    list.CopyTo(i, drawBuf, 0, n);
+                    drawMpb.Clear();
+                    drawMpb.SetVectorArray("_Color", fadeTint);
+                    drawMpb.SetFloatArray("_Emission", zeroBuf);
+                    Graphics.DrawMeshInstanced(kv.Key, 0, fadeMat, drawBuf, n, drawMpb, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+                }
+            }
+        }
+
+        // ---------------- see-through: things between the camera and your snake fade out ----------------
+        readonly Dictionary<Mesh, List<Matrix4x4>> fadeLists = new Dictionary<Mesh, List<Matrix4x4>>();
+        readonly Vector4[] fadeTint = MakeTint(new Vector4(1f, 1f, 1f, 0.28f));
+        readonly float[] zeroBuf = new float[1023];
+        Material fadeMat; bool fadeTried, fadeOn; Vector3 fadeTo;
+
+        static Vector4[] MakeTint(Vector4 c) { var a = new Vector4[1023]; for (int i = 0; i < a.Length; i++) a[i] = c; return a; }
+
+        Material FadeMat()
+        {
+            if (fadeMat != null || fadeTried) return fadeMat;
+            fadeTried = true;
+            var asset = Resources.Load<Material>("LowPolyFadeInstanced");
+            if (asset != null) fadeMat = new Material(asset) { enableInstancing = true };
+            return fadeMat;
+        }
+
+        static float HeightOf(EdDef d) => d.s * (d.k == EdKind.Skyscraper ? 2.2f : d.k == EdKind.Tower ? 1.4f : d.k == EdKind.Lamp ? 0.8f : 1.2f);
+
+        /// <summary>Does this object stand between the camera and the snake's head?</summary>
+        bool BlocksView(Edible e, Vector3 cp)
+        {
+            if (e.d.s < snake.size * 0.6f) return false; // small things never really hide you
+            Vector2 a = new Vector2(cp.x, cp.z), ab = new Vector2(fadeTo.x - cp.x, fadeTo.z - cp.z);
+            float L2 = ab.sqrMagnitude;
+            if (L2 < 1e-6f) return false;
+            float t = Vector2.Dot(e.p - a, ab) / L2;
+            if (t <= 0f || t >= 0.97f) return false;
+            float r = e.d.rad + 0.4f * snake.size;
+            if ((a + ab * t - e.p).sqrMagnitude > r * r) return false;
+            return Mathf.Lerp(cp.y, fadeTo.y, t) < HeightOf(e.d) + 0.2f * snake.size;
         }
 
         void Queue(Edible e, Vector3 cp, float far)
@@ -411,6 +462,12 @@ namespace Snake3D
             float dx = e.p.x - cp.x, dz = e.p.y - cp.z;
             float dist = Mathf.Sqrt(dx * dx + dz * dz + cp.y * cp.y * 0.25f);
             if (dist > far || e.d.s / Mathf.Max(0.01f, dist) < 0.004f) return; // too far or too tiny to see
+            if (fadeOn && BlocksView(e, cp))
+            {
+                if (!fadeLists.TryGetValue(e.mesh, out var fl)) fadeLists[e.mesh] = fl = new List<Matrix4x4>();
+                fl.Add(e.m);
+                return;
+            }
             if (!drawLists.TryGetValue(e.mesh, out var l)) { drawLists[e.mesh] = l = new List<Matrix4x4>(); drawGlow[e.mesh] = new List<float>(); drawShadow[e.mesh] = e.d.s >= 1.5f; }
             l.Add(e.m);
             // things you can eat right now glow softly (pulsing), so food stands out from the grass
@@ -437,7 +494,7 @@ namespace Snake3D
 
         void GrowBy(Snake s, float eaten)
         {
-            s.size = Mathf.Sqrt(s.size * s.size + GrowK * CatchUp(s) * eaten * eaten) + 0.01f * eaten;
+            s.size = Mathf.Sqrt(s.size * s.size + GrowK * CatchUp(s) * (s.doubleT > 0f ? 2f : 1f) * eaten * eaten) + 0.01f * eaten;
             float acc = (segAcc.TryGetValue(s, out var a) ? a : 0f) + Mathf.Clamp01(eaten / s.size) * 1.2f;
             int add = Mathf.FloorToInt(acc);
             segAcc[s] = acc - add;
@@ -475,14 +532,16 @@ namespace Snake3D
         {
             Vector2 h = s.HeadXZ;
             float hr = HeadR(s);
-            Near(h, hr + 2f);
+            Near(h, hr * 4f + 2f);
             Edible eat = null;
             foreach (var e in nearBuf)
             {
-                float reach = e.d.rad + hr;
+                bool can = e.d.s <= s.size * EatRatio;
+                float reach = e.d.rad + hr + (can && s.magnetT > 0f ? 3f * hr : 0f); // magnet: grab food from further away
                 Vector2 dv = h - e.p;
                 if (dv.sqrMagnitude > reach * reach) continue;
-                if (e.d.s <= s.size * EatRatio) { if (eat == null || e.d.s > eat.d.s) eat = e; continue; }
+                if (can) { if (eat == null || e.d.s > eat.d.s) eat = e; continue; }
+                if (s.ghostT > 0f) continue; // ghost: glide through things that are too big
                 Vector2 n = dv.sqrMagnitude > 1e-6f ? dv.normalized : -new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
                 s.DeflectFrom(n);
                 s.pos = new Vector3(e.p.x + n.x * (reach + 0.02f * s.size), 0, e.p.y + n.y * (reach + 0.02f * s.size));
@@ -499,6 +558,7 @@ namespace Snake3D
             foreach (var o in all)
             {
                 if (o == null || o == s || !o.alive) continue;
+                if (s.ghostT > 0f || o.ghostT > 0f) continue; // ghosts pass through snakes
                 float hh = HeadR(s) + HeadR(o);
                 bool touch = (o.HeadXZ - h).sqrMagnitude < hh * hh || o.NearBody(h, HeadR(s) + 0.36f * o.size, 0);
                 if (!touch) continue;
@@ -507,7 +567,16 @@ namespace Snake3D
                     if (s == snake && bounceCd <= 0f && CanSwallow(s.size, o.size)) { bounceCd = 1f; Note(o.displayName + " just came back - safe while blinking", 1.4f); }
                     continue;
                 }
-                if (CanSwallow(s.size, o.size)) return o;
+                if (CanSwallow(s.size, o.size))
+                {
+                    if (devRelax && o == snake) continue; // Relax: nobody can eat you
+                    if (o.shield)
+                    {
+                        if (s == snake && bounceCd <= 0f) { bounceCd = 1f; Note(o.displayName + " has a shield!", 1.4f); }
+                        continue;
+                    }
+                    return o;
+                }
                 if (o.size < s.size * MinPreyRatio || s.size < o.size * MinPreyRatio) continue; // far apart in size: slide past each other
                 s.DeflectFrom(-new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)));
                 s.protect = 0.35f;
@@ -666,14 +735,15 @@ namespace Snake3D
             }
         }
 
-        static bool BitOwnTail(Snake s) => s.protect <= 0f && s.selfSafeT <= 0f && s.BitesSelf(s.HeadXZ);
+        static bool BitOwnTail(Snake s) => s.protect <= 0f && s.selfSafeT <= 0f && !s.shield && s.ghostT <= 0f && s.BitesSelf(s.HeadXZ);
 
         // ---------------- solo ----------------
-        void StartDevourSolo()
+        void StartDevourSolo(bool relax = false)
         {
             mode = Mode.Devour;
             dailyRun = false;
             LoadDevour(Random.Range(1, 1 << 20));
+            devRelax = relax;
             if (snake != null) Destroy(snake.gameObject);
             snake = MakeDevSnake("me", Save.PlayerName, Skins.Current, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), new Vector2(0, -0.8f), 0f);
             snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
@@ -714,7 +784,9 @@ namespace Snake3D
 
         void DevourSoloTick(float dt)
         {
-            devT += dt; devLeft -= dt; playTime += dt;
+            devT += dt; playTime += dt;
+            if (!devRelax) devLeft -= dt;
+            DevPowersTick(dt);
             bounceCd -= dt;
             devAll = soloSnakes;
             RegrowTick();
@@ -742,7 +814,7 @@ namespace Snake3D
             score = Mathf.RoundToInt(snake.size * 100f);
             Run.score = score;
             CheckZoneNote();
-            if (devLeft <= 0f) EndDevourSolo();
+            if (!devRelax && devLeft <= 0f) EndDevourSolo();
         }
 
         void DevEat(Snake s, Edible e)
@@ -754,6 +826,7 @@ namespace Snake3D
             if (s != snake) return;
             Sfx.I.Play(rel > 0.6f ? "gold" : "eat", 0.6f, Mathf.Lerp(1.4f, 0.8f, Mathf.Clamp01(rel)));
             if (rel > 0.45f || e.d.s >= 4f) { AddPopup(new Vector3(e.p.x, e.d.s * 0.5f, e.p.y), e.d.name.ToUpper() + "!", Skins.H("FFD54F"), 1.1f); shakeT = Mathf.Min(0.35f, rel * 0.3f); }
+            if (devRelax) return; // Relax counts nothing
             Stats.Add(Stats.DevourEats);
             if (e.d.k == EdKind.Skyscraper) Stats.Add(Stats.Skyscrapers);
             if (e.d.k == EdKind.Human) Stats.Add(Stats.People);
@@ -781,7 +854,7 @@ namespace Snake3D
             {
                 AddPopup(victim.pos, bounty ? "LEADER BOUNTY!" : "SWALLOWED " + victim.displayName.ToUpper() + "!", Skins.H("FFAB40"), 1.3f);
                 Sfx.I.Play("gold", 0.7f, 0.8f);
-                Stats.Add(Stats.SnakesEaten);
+                if (!devRelax) Stats.Add(Stats.SnakesEaten);
             }
             else if (victim == snake)
             {
@@ -1122,7 +1195,8 @@ namespace Snake3D
         {
             Label(R(0, 30, VW, 90), "SIZE " + SizeText(snake.size), sBig);
             int secs = Mathf.Max(0, Mathf.CeilToInt(devLeft));
-            Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 30 ? Skins.H("FF8A65") : Color.white);
+            if (devRelax) Label(R(0, 112, VW, 44), "RELAX", sMid, Skins.H("B9F6CA"));
+            else Label(R(0, 112, VW, 44), secs / 60 + ":" + (secs % 60).ToString("00"), sMid, secs <= 30 ? Skins.H("FF8A65") : Color.white);
             Label(R(20, 158, VW - 40, 36), "Next: " + NextUnlock(snake.size), new GUIStyle(sSmall) { fontSize = F(22) }, Skins.H("FFF59D"));
             var list = new List<Snake>(soloSnakes);
             list.Sort((a, b) => b.size.CompareTo(a.size));
@@ -1153,6 +1227,7 @@ namespace Snake3D
         {
             Rect zr = R(VW - 120, 140, 96, 70);
             if (GUI.Button(zr, ZoomNames[Save.DevZoom], new GUIStyle(sBtn) { fontSize = F(22) })) { Sfx.I.Play("ui", 0.5f); Save.DevZoom = (Save.DevZoom + 1) % ZoomSteps.Length; }
+            DrawPowers();
             if (snake == null || !snake.alive) return;
             var arrow = new GUIStyle(sBig) { fontSize = F(54), alignment = TextAnchor.MiddleCenter };
             Vector2 c = new Vector2(Screen.width / 2f, Screen.height / 2f);
@@ -1217,7 +1292,7 @@ namespace Snake3D
             if (playing) devT += dt;
             bounceCd -= dt;
             devAll = allSnakes;
-            if (playing) RegrowTick();
+            if (playing) { RegrowTick(); DevPowersTick(dt); }
             StreamCritters(allSnakes);
             MoveEdibles();
             foreach (var pid in new List<string>(order))

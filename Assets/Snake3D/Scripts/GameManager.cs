@@ -484,9 +484,9 @@ namespace Snake3D
             var st = new GUIStyle(sSmall) { fontSize = F(22), fontStyle = FontStyle.Bold, wordWrap = false };
             float y = VH - 200;
             if (snake.magnetT > 0f) PowerRow(ref y, "MAGNET " + Mathf.CeilToInt(snake.magnetT) + "s", Skins.H("E53935"), st);
-            if (snake.doubleT > 0f) PowerRow(ref y, "x2 POINTS " + Mathf.CeilToInt(snake.doubleT) + "s", Skins.H("FFAB00"), st);
+            if (snake.doubleT > 0f) PowerRow(ref y, (IsDevour ? "x2 GROWTH " : "x2 POINTS ") + Mathf.CeilToInt(snake.doubleT) + "s", Skins.H("FFAB00"), st);
             if (snake.ghostT > 0f) PowerRow(ref y, "GHOST " + Mathf.CeilToInt(snake.ghostT) + "s", Skins.H("9E9E9E"), st);
-            if (snake.shield) PowerRow(ref y, "SHIELD", Skins.H("039BE5"), st);
+            if (snake.shield) PowerRow(ref y, IsDevour && devShieldT > 0f ? "SHIELD " + Mathf.CeilToInt(devShieldT) + "s" : "SHIELD", Skins.H("039BE5"), st);
         }
 
         void PowerRow(ref float y, string t, Color c, GUIStyle st)
@@ -850,9 +850,13 @@ namespace Snake3D
             Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
 
             float bw = 480, bh = 100, y = VH - 740;
-            if (Btn(R(cx - bw / 2, y, bw / 2 - 8, bh), "CLASSIC")) StartGame(Mode.Classic);
-            if (Btn(R(cx + 8, y, bw / 2 - 8, bh), "DEVOUR", sBtnSel)) StartDevourSolo();
-            Label(R(cx - bw / 2 - 60, y + bh + 2, bw + 120, 36), "Classic: don't crash  ·  Devour: eat everything smaller", sSmall);
+            float w3 = (660 - 20) / 3f, x3 = cx - 330;
+            var mid = new GUIStyle(sBtn) { fontSize = F(30) };
+            var midSel = new GUIStyle(sBtnSel) { fontSize = F(30) };
+            if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) StartGame(Mode.Classic);
+            if (Btn(R(x3 + w3 + 10, y, w3, bh), "DEVOUR", midSel)) StartDevourSolo();
+            if (Btn(R(x3 + 2 * (w3 + 10), y, w3, bh), "RELAX", mid)) StartDevourSolo(true);
+            Label(R(cx - bw / 2 - 90, y + bh + 2, bw + 180, 36), "Classic: don't crash  ·  Devour: eat smaller things  ·  Relax: Devour, no timer", new GUIStyle(sSmall) { fontSize = F(20) });
             y += bh + 56;
             bool dd = Daily.DoneToday;
             if (Btn(R(cx - bw / 2, y, bw, bh), dd ? "DAILY  DONE" : "DAILY CHALLENGE", dd ? sBtnOff : sBtn)) StartGame(Mode.Classic, true);
@@ -1117,7 +1121,7 @@ namespace Snake3D
             Label(R(0, VH * 0.25f, VW, 110), "PAUSED", sBig);
             float bw = 440, cx = VW / 2, y = VH * 0.25f + 180;
             if (Btn(R(cx - bw / 2, y, bw, 104), "RESUME")) state = State.Playing;
-            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode, dailyRun);
+            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) { if (mode == Mode.Devour) StartDevourSolo(devRelax); else StartGame(mode, dailyRun); }
             if (Btn(R(cx - bw / 2, y + 260, bw, 104), "MENU")) StartAttract();
         }
 

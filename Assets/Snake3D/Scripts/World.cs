@@ -20,6 +20,7 @@ namespace Snake3D
         public Vector3 pos;
         public float born, life; // life <= 0 means forever
         public float phase;
+        public float scale = 1f; // Devour: power-ups grow with your snake
     }
 
     public class Butterfly
@@ -580,20 +581,20 @@ namespace Snake3D
         }
 
         /// <summary>Creates a food item with a known id (online: the host decides ids and places).</summary>
-        public Food SpawnFoodAt(FoodKind kind, int id, Vector2 p, float now, Color orbColor)
+        public Food SpawnFoodAt(FoodKind kind, int id, Vector2 p, float now, Color orbColor, float scale = 1f)
         {
             if (id >= nextFoodId) nextFoodId = id + 1;
             bool power = IsPower(kind);
             Mesh mesh = kind == FoodKind.Golden ? goldMesh : kind == FoodKind.Orb ? orbMesh : power ? powerMesh[(int)kind - (int)FoodKind.Magnet] : appleMesh;
             var go = MakeObj(kind.ToString(), mesh, layoutRoot != null ? layoutRoot : transform);
             float y = kind == FoodKind.Orb ? 0.3f : power ? 0.65f : 0.45f;
-            var food = new Food { id = id, kind = kind, t = go.transform, pos = new Vector3(p.x, y, p.y), born = now, life = kind == FoodKind.Golden ? 9f : kind == FoodKind.Orb ? 25f : power ? 12f : 0f, phase = Rand(0, 6f) };
+            var food = new Food { scale = scale, id = id, kind = kind, t = go.transform, pos = new Vector3(p.x, y * scale, p.y), born = now, life = kind == FoodKind.Golden ? 9f : kind == FoodKind.Orb ? 25f : power ? 12f : 0f, phase = Rand(0, 6f) };
             go.transform.position = food.pos;
             if (kind == FoodKind.Golden) Tint(go.GetComponent<Renderer>(), Color.white, 0.35f);
             if (power) Tint(go.GetComponent<Renderer>(), Color.white, 0.3f);
             if (kind == FoodKind.Orb) { Tint(go.GetComponent<Renderer>(), orbColor, 0.5f); go.transform.localScale = Vector3.one * 0.3f; }
             foods.Add(food);
-            if (kind != FoodKind.Orb) Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f, 0.12f);
+            if (kind != FoodKind.Orb) Burst(food.pos, kind == FoodKind.Golden ? Skins.H("FFE082") : Skins.H("FFFFFF"), 6, 2f * scale, 0.12f * scale);
             return food;
         }
 
@@ -717,8 +718,8 @@ namespace Snake3D
                 float s = pop < 1 ? Mathf.Sin(pop * Mathf.PI * 0.5f) * 1.15f : 1f;
                 if (f.kind == FoodKind.Golden) s *= 1.15f;
                 if (f.kind == FoodKind.Orb) s *= 0.3f;
-                f.t.localScale = Vector3.one * s;
-                f.t.position = f.pos + Vector3.up * (Mathf.Sin(now * 2.5f + f.phase) * 0.12f);
+                f.t.localScale = Vector3.one * s * f.scale;
+                f.t.position = f.pos + Vector3.up * (Mathf.Sin(now * 2.5f + f.phase) * 0.12f * f.scale);
                 f.t.rotation = Quaternion.Euler(0, now * 60f + f.phase * 50f, 0);
                 if (f.kind == FoodKind.Apple && foodGlow > 0.01f) Tint(f.t.GetComponent<Renderer>(), Color.white, foodGlow);
                 if (f.life > 0)

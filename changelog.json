@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour: buildings, trees and anything else standing between the camera and your snake turn see-through, so you never lose sight of yourself.",
+      "Devour power-ups: Magnet (grab food from further away), Shield (can't be swallowed and no tail bites for 10 s), Double growth, Ghost (glide through big things and other snakes for 6 s) and Golden snack (instant growth). Each player only sees their own, and they grow with your snake.",
+      "New RELAX mode on the main menu: Devour with no timer and nothing to win. Computer snakes can't eat you; leave from the pause menu whenever you like."
+    ]
+  },
+  {
     "version": "1.13.2",
     "date": "2026-11-30",
     "changes": [

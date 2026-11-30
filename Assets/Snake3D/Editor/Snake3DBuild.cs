@@ -57,17 +57,8 @@ namespace Snake3D.EditorTools
         /// </summary>
         static void KeepInstancing()
         {
-            const string matPath = "Assets/Snake3D/Resources/LowPolyInstanced.mat";
-            var sh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Snake3D/Resources/LowPoly.shader");
-            if (sh != null)
-            {
-                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-                if (mat == null) { mat = new Material(sh); AssetDatabase.CreateAsset(mat, matPath); }
-                mat.shader = sh;
-                mat.enableInstancing = true;
-                EditorUtility.SetDirty(mat);
-            }
-            else Debug.LogWarning("[MeadowSnake] LowPoly shader not found for the instanced material");
+            InstancedMat("LowPoly", "LowPolyInstanced");
+            InstancedMat("LowPolyFade", "LowPolyFadeInstanced");
             try
             {
                 var all = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
@@ -77,6 +68,18 @@ namespace Snake3D.EditorTools
                 if (p != null) { p.intValue = 2; gs.ApplyModifiedPropertiesWithoutUndo(); } // 2 = Keep All
             }
             catch (Exception ex) { Debug.LogWarning("[MeadowSnake] Could not set instancing stripping: " + ex.Message); }
+        }
+
+        static void InstancedMat(string shader, string mat)
+        {
+            string matPath = "Assets/Snake3D/Resources/" + mat + ".mat";
+            var sh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Snake3D/Resources/" + shader + ".shader");
+            if (sh == null) { Debug.LogWarning("[MeadowSnake] " + shader + " shader not found for the instanced material"); return; }
+            var m = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, matPath); }
+            m.shader = sh;
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
         }
 
         static Texture2D LoadTex(string path)

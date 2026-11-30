@@ -179,7 +179,7 @@ namespace Snake3D
             if (state == State.Playing || state == State.Ready || state == State.Paused || state == State.Dying)
             {
                 if (mode == Mode.Online) t = 0.1f + (matchTotal - Mathf.Max(0f, matchLeft)) / matchTotal * 0.72f;
-                else if (mode == Mode.Devour) t = 0.1f + (DevTime - Mathf.Max(0f, devLeft)) / DevTime * 0.72f; // day → sunset → night by the end
+                else if (mode == Mode.Devour && !devRelax) t = 0.1f + (DevTime - Mathf.Max(0f, devLeft)) / DevTime * 0.72f; // day → sunset → night by the end
                 else t = Mathf.Repeat(0.1f + playTime / 240f, 1f);                                             // a full day every 4 minutes
             }
             else if (state == State.Over) t = dayPhase;
