@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.2",
+    "date": "2026-11-30",
+    "changes": [
+      "Power-ups are removed from Devour and Relax. Classic and the other online modes keep them."
+    ]
+  },
+  {
     "version": "1.15.1",
     "date": "2026-11-30",
     "changes": [

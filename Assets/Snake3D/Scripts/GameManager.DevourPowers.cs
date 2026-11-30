@@ -10,6 +10,7 @@ namespace Snake3D
     {
         bool devRelax;
         float devPowerT, devShieldT;
+        const bool DevPowersOn = false; // power-ups are switched off in Devour and Relax
         static readonly FoodKind[] DevPowerKinds = { FoodKind.Magnet, FoodKind.Double };
 
         void DevPowersReset()
@@ -31,7 +32,7 @@ namespace Snake3D
                 if (snake.alive && (MathX.XZ(f.pos) - snake.HeadXZ).magnitude < 0.9f * sz + HeadR(snake)) TakeDevPower(f);
             }
             if (devShieldT > 0f) { devShieldT -= dt; if (devShieldT <= 0f) snake.shield = false; }
-            if (!snake.alive) return;
+            if (!snake.alive || !DevPowersOn) return;
             devPowerT -= dt;
             if (devPowerT <= 0f)
             {
