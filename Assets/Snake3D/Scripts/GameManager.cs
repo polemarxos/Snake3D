@@ -629,7 +629,7 @@ namespace Snake3D
             if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) kb += 1f;
 
             snake.steer = Mathf.Clamp(touchSteer + kb, -1f, 1f);
-            if (touching) gestureTurn += snake.steer * Snake.TurnRate * dt;
+            if (touching) gestureTurn += snake.steer * Snake.TurnRate * snake.turnMul * dt;
         }
 
 

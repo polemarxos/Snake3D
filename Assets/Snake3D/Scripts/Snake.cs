@@ -194,7 +194,7 @@ namespace Snake3D
 
             if (Mathf.Abs(flick) > 0.0001f)
             {
-                float s = Mathf.Sign(flick), d = Mathf.Min(Mathf.Abs(flick), TurnRate * 1.35f * dt);
+                float s = Mathf.Sign(flick), d = Mathf.Min(Mathf.Abs(flick), TurnRate * 1.35f * turnMul * dt);
                 heading += s * d; flick -= s * d;
             }
             heading += Mathf.Clamp(steer, -1f, 1f) * TurnRate * turnMul * dt;
@@ -305,7 +305,7 @@ namespace Snake3D
             flick = 0f;
         }
 
-        bool BitesSelf(Vector2 p)
+        public bool BitesSelf(Vector2 p)
         {
             for (int i = 6; i < segPos.Count; i++)
             {

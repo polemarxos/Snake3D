@@ -133,7 +133,7 @@ namespace Snake3D
         void ClearDevour()
         {
             devActive = false;
-            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null;
+            edibles.Clear(); movers.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); devAll = null; brains.Clear();
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
@@ -448,7 +448,9 @@ namespace Snake3D
         static float HeadR(Snake s) => 0.38f * s.size;
         /// <summary>Heavy giants: speed grows much slower than size, so smaller snakes can keep up and dodge.</summary>
         static float DevSpeed(float size) => 0.6f + 2.3f * Mathf.Pow(size, 0.4f);
-        static float DevTurn(float size) => Mathf.Clamp(Mathf.Pow(0.5f / size, 0.2f), 0.55f, 1.3f);
+        /// <summary>Turning: small snakes are nimble, giants turn wide. Never tighter than ~2 body widths, so a snake only
+        /// bites its tail when it really curls back into itself.</summary>
+        static float DevTurn(float size) => Mathf.Min(Mathf.Clamp(Mathf.Pow(0.5f / size, 0.2f), 0.55f, 1.3f), DevSpeed(size) / (2.2f * size * Snake.TurnRate));
         static readonly float[] ZoomSteps = { 1.5f, 2.2f, 3.2f };
         static readonly string[] ZoomNames = { "NEAR", "FAR", "MAX" };
         float DevZoomMul => ZoomSteps[Save.DevZoom];
@@ -522,40 +524,137 @@ namespace Snake3D
         }
 
         // ---------------- computer snakes ----------------
+        /// <summary>
+        /// A computer snake's "mind". Bots play like people: they only notice what's in front of them (and a little to the
+        /// sides), react after a short delay, stick with a choice for a while, steer a bit sloppily, sometimes get distracted,
+        /// and now and then miss a danger or bite their own tail. Each bot has its own skill.
+        /// </summary>
+        class BotBrain
+        {
+            public float skill, thinkT, fleeT, wanderT, chaseT, noise;
+            public Vector2 target, wanderDir;
+            public Edible food; public Snake prey, threat;
+        }
+        readonly Dictionary<Snake, BotBrain> brains = new Dictionary<Snake, BotBrain>();
+
+        BotBrain Brain(Snake s)
+        {
+            if (!brains.TryGetValue(s, out var b))
+            {
+                // the same bot keeps its skill after respawning (keyed by name)
+                var r = new System.Random((s.displayName ?? "bot").GetHashCode() ^ devSeed);
+                b = new BotBrain { skill = 0.55f + (float)r.NextDouble() * 0.35f, noise = (float)r.NextDouble() * 100f, target = s.HeadXZ };
+                brains[s] = b;
+            }
+            return b;
+        }
+
+        /// <summary>Can this bot see point p? Wide view in front, only very close things behind.</summary>
+        static bool BotSees(Snake s, Vector2 p, float range)
+        {
+            Vector2 to = p - s.HeadXZ;
+            float d = to.magnitude;
+            if (d > range) return false;
+            if (d < range * 0.25f) return true;
+            Vector2 fwd = new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
+            return Vector2.Dot(fwd, to / Mathf.Max(0.001f, d)) > -0.2f; // about 200 degrees of view
+        }
+
         void DevBotSteer(Snake s, List<Snake> all)
         {
+            var b = Brain(s);
+            float dt = Time.deltaTime;
             Vector2 h = s.HeadXZ;
-            float look = Mathf.Clamp(s.size * 25f, 3f, 60f);
-            Near(h, look);
-            float best = 0f; Vector2 target = h + new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)) * look * 0.5f;
-            foreach (var e in nearBuf)
+            Vector2 fwd = new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading));
+            b.thinkT -= dt; b.fleeT -= dt; b.wanderT -= dt; b.chaseT -= dt;
+
+            if (b.thinkT <= 0f)
             {
-                if (e.d.s > s.size * EatRatio) continue;
-                float d = (e.p - h).magnitude + s.size;
-                if (d > look * 1.5f) continue;
-                float v = e.d.s * e.d.s / d;
-                if (v > best) { best = v; target = e.p; }
+                b.thinkT = Random.Range(0.25f, 0.6f) / b.skill;  // reaction time
+                float range = Mathf.Clamp(s.size * 14f, 2.5f, 45f) * Mathf.Lerp(0.75f, 1f, b.skill);
+
+                // danger: only noticed if seen, and not always
+                b.threat = null;
+                foreach (var o in all)
+                {
+                    if (o == null || o == s || !o.alive || !CanSwallow(o.size, s.size)) continue;
+                    float d = (o.HeadXZ - h).magnitude;
+                    if (d < 5f * o.size && BotSees(s, o.HeadXZ, 6f * o.size) && Random.value < b.skill) { b.threat = o; break; }
+                }
+                if (b.threat != null) { b.fleeT = Random.Range(1.2f, 2.8f); b.food = null; b.prey = null; }
+
+                if (b.fleeT <= 0f && b.wanderT <= 0f)
+                {
+                    if (Random.value < 0.07f) { b.wanderT = Random.Range(0.8f, 2f); b.wanderDir = Quaternion.Euler(0, 0, Random.Range(-70f, 70f)) * (Vector3)fwd; }
+                    // keep the current target most of the time instead of switching every moment
+                    bool keep = (b.food != null && edById.ContainsKey(b.food.id) && b.food.d.s <= s.size * EatRatio && Random.value < 0.75f)
+                             || (b.prey != null && b.prey.alive && b.chaseT > 0f && CanSwallow(s.size, b.prey.size));
+                    if (!keep)
+                    {
+                        b.food = null; b.prey = null;
+                        Near(h, range);
+                        float best = 0f;
+                        foreach (var e in nearBuf)
+                        {
+                            if (e.d.s > s.size * EatRatio || !BotSees(s, e.p, range)) continue;
+                            float d = (e.p - h).magnitude + s.size;
+                            float v = e.d.s * e.d.s / d * Random.Range(0.5f, 1.2f); // people misjudge
+                            if (v > best) { best = v; b.food = e; }
+                        }
+                        foreach (var o in all)
+                        {
+                            if (o == null || o == s || !o.alive || !CanSwallow(s.size, o.size * 1.1f) || o.protect > 0f) continue;
+                            float d = (o.HeadXZ - h).magnitude;
+                            if (!BotSees(s, o.HeadXZ, range)) continue;
+                            float v = o.size * o.size * 1.5f / (d + s.size) * Random.Range(0.5f, 1.2f);
+                            if (v > best) { best = v; b.prey = o; b.food = null; b.chaseT = Random.Range(3f, 6f); }
+                        }
+                    }
+                }
             }
-            if (best == 0f)
+
+            // where to go now
+            Vector2 target;
+            if (b.fleeT > 0f && b.threat != null) target = h + (h - b.threat.HeadXZ).normalized * 10f * s.size + new Vector2(-fwd.y, fwd.x) * Mathf.Sin(Time.time + b.noise) * 3f * s.size;
+            else if (b.wanderT > 0f) target = h + b.wanderDir * 5f * s.size;
+            else if (b.prey != null && b.prey.alive) target = b.prey.HeadXZ;
+            else if (b.food != null && edById.ContainsKey(b.food.id)) target = b.food.p;
+            else
             {
-                // nothing edible nearby: wander toward the ring that suits this size
+                // nothing seen: roam toward the ring that suits this size
                 float r = h.magnitude;
                 float want = s.size < 0.6f ? ZoneGarden * 0.5f : s.size < 6f ? (ZoneGarden + ZoneCity) * 0.5f : (ZoneCity + DevR) * 0.5f;
                 Vector2 dirOut = r > 0.1f ? h / r : Vector2.up;
-                target = dirOut * want + new Vector2(-dirOut.y, dirOut.x) * 20f;
+                target = dirOut * want + new Vector2(-dirOut.y, dirOut.x) * 25f * Mathf.Sin(b.noise);
             }
-            foreach (var o in all)
+
+            // don't run into your own body (usually...)
+            Vector2 probe = h + fwd * (0.9f * s.size + s.speed * 0.35f);
+            if (s.BitesSelf(probe) && Random.value < Mathf.Lerp(0.6f, 0.97f, b.skill))
             {
-                if (o == null || o == s || !o.alive) continue;
-                float d = (o.HeadXZ - h).magnitude;
-                if (CanSwallow(o.size, s.size) && d < 7f * o.size) { target = h + (h - o.HeadXZ).normalized * 10f * s.size; break; }
-                if (CanSwallow(s.size, o.size * 1.1f) && d < 15f * s.size && o.size * o.size * 2f / (d + s.size) > best) { best = o.size * o.size * 2f / (d + s.size); target = o.HeadXZ; }
+                Vector2 left = new Vector2(-fwd.y, fwd.x);
+                target = h + (s.BitesSelf(h + (fwd + left).normalized * 1.2f * s.size) ? -left : left) * 4f * s.size;
             }
+
             Vector2 to = target - h;
             float desired = Mathf.Atan2(to.x, to.y);
             float diff = Mathf.DeltaAngle(s.heading * Mathf.Rad2Deg, desired * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-            s.steer = Mathf.Lerp(s.steer, Mathf.Clamp(diff * 2f, -1f, 1f), 0.25f);
+            float sloppy = (Mathf.PerlinNoise(Time.time * 0.9f, b.noise) - 0.5f) * 0.6f * (1.2f - b.skill); // hands aren't perfect
+            s.steer = Mathf.Lerp(s.steer, Mathf.Clamp(diff * 1.6f + sloppy, -1f, 1f), 0.12f + 0.08f * b.skill);
         }
+
+        /// <summary>Head ran into its own body: the snake dies and respawns (at half size, somewhere safe).</summary>
+        void DevSelfBite(Snake s)
+        {
+            s.alive = false;
+            s.ResetPop();
+            devPopping.Add(s);
+            soloRespawn[s] = clock + RespawnDelay;
+            world.Burst(s.pos + Vector3.up * 0.4f * s.size, Color.white, 12, 3f * s.size, 0.12f * s.size);
+            if (s == snake) { Note("You bit your own tail! Back in 3", 3f); Sfx.I.Play("die", 0.7f); Haptics.Buzz(); shakeT = 0.3f; }
+        }
+
+        static bool BitOwnTail(Snake s) => s.protect <= 0f && s.BitesSelf(s.HeadXZ);
 
         // ---------------- solo ----------------
         void StartDevourSolo()
@@ -620,6 +719,7 @@ namespace Snake3D
                 if (s == snake) ReadControls(dt); else DevBotSteer(s, soloSnakes);
                 s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
+                if (BitOwnTail(s)) { DevSelfBite(s); continue; }
                 var e = DevourContacts(s);
                 if (e != null) DevEat(s, e);
                 var victim = DevourSnakeContact(s, soloSnakes);
@@ -684,6 +784,7 @@ namespace Snake3D
         {
             soloRespawn.Remove(s);
             soloSnakes.Remove(s);
+            brains.Remove(s);
             devPopping.Remove(s);
             float size = RespawnSize(s.size);
             Vector2 p = SafeDevSpot(size, soloSnakes, s, out float a);
@@ -1119,6 +1220,7 @@ namespace Snake3D
                 else DevBotSteer(s, allSnakes);
                 s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
+                if (BitOwnTail(s)) { Send(new NetMsg { k = "gulp", p = s.id, by = s.id }); OnGulp(s.id, s.id); continue; }
                 var e = DevourContacts(s);
                 if (e != null)
                 {
@@ -1160,7 +1262,7 @@ namespace Snake3D
                 if (victim == myPid)
                 {
                     string who = members.TryGetValue(by ?? "", out var k) ? k.n : "a bigger snake";
-                    Note("You were swallowed by " + who + "! Back in 3", 3f);
+                    Note(by == victim ? "You bit your own tail! Back in 3" : "You were swallowed by " + who + "! Back in 3", 3f);
                     Sfx.I.Play("die", 0.7f);
                     Haptics.Buzz();
                     shakeT = 0.4f;
