@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13.1",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour: fixed dying when you hit another snake. The bounce turned your head back over your own neck and it counted as biting your tail. Bounces can no longer kill you.",
+      "Devour: you can now swallow any snake that is at least 5% smaller than you (was 12%).",
+      "Devour: if you touch a smaller snake that just came back and is still blinking, a message tells you it's safe for a moment."
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-11-30",
     "changes": [

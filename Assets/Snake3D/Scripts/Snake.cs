@@ -12,7 +12,8 @@ namespace Snake3D
         public const float Spacing = 0.4f;
         public const float SegR = 0.4f;
         public const float TurnRate = 3.1f; // rad/s at full steer
-        public float turnMul = 1f;        // Devour: small snakes turn sharper, giants wider
+        public float turnMul = 1f;
+        public float selfSafeT;           // Devour: after a bounce the head may swing back over the neck; that is not a tail bite        // Devour: small snakes turn sharper, giants wider
 
         public World world;
         public float heading;
@@ -190,7 +191,7 @@ namespace Snake3D
         {
             time += dt;
             if (!alive) return false;
-            boostT -= dt; boostCD -= dt; protect -= dt; magnetT -= dt; doubleT -= dt; ghostT -= dt;
+            boostT -= dt; boostCD -= dt; protect -= dt; selfSafeT -= dt; magnetT -= dt; doubleT -= dt; ghostT -= dt;
 
             if (Mathf.Abs(flick) > 0.0001f)
             {
@@ -300,6 +301,7 @@ namespace Snake3D
         {
             Vector2 d = new Vector2(Mathf.Sin(heading), Mathf.Cos(heading));
             if (Vector2.Dot(d, normal) >= 0f) return;
+            selfSafeT = 1.5f;
             Vector2 r = Vector2.Reflect(d, normal);
             heading = Mathf.Atan2(r.x, r.y);
             flick = 0f;

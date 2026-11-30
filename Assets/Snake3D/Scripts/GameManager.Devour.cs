@@ -41,7 +41,7 @@ namespace Snake3D
         const float DevR = 425f, DevTime = 600f, EatRatio = 0.95f, StartSize = 0.12f, GrowK = 0.3f;
         const float ZoneGarden = 80f, ZoneCity = 220f, RoadSub = 150f, RoadCity = 320f;
         const float GridCell = 16f, CritCell = 3f, CritEpoch = 120f;
-        const float SwallowRatio = 1.12f, MinPreyRatio = 0.25f, DevProtect = 5f, KeepOnDeath = 0.5f;
+        const float SwallowRatio = 1.05f, MinPreyRatio = 0.25f, DevProtect = 5f, KeepOnDeath = 0.5f;
 
         /// <summary>Can a snake of size a swallow one of size b? It must be clearly bigger, but b must be at least a quarter of a (too small to bother).</summary>
         static bool CanSwallow(float a, float b) => a > b * SwallowRatio && b >= a * MinPreyRatio;
@@ -498,10 +498,15 @@ namespace Snake3D
             Vector2 h = s.HeadXZ;
             foreach (var o in all)
             {
-                if (o == null || o == s || !o.alive || o.protect > 0f) continue;
+                if (o == null || o == s || !o.alive) continue;
                 float hh = HeadR(s) + HeadR(o);
                 bool touch = (o.HeadXZ - h).sqrMagnitude < hh * hh || o.NearBody(h, HeadR(s) + 0.36f * o.size, 0);
                 if (!touch) continue;
+                if (o.protect > 0f)
+                {
+                    if (s == snake && bounceCd <= 0f && CanSwallow(s.size, o.size)) { bounceCd = 1f; Note(o.displayName + " just came back - safe while blinking", 1.4f); }
+                    continue;
+                }
                 if (CanSwallow(s.size, o.size)) return o;
                 if (o.size < s.size * MinPreyRatio || s.size < o.size * MinPreyRatio) continue; // far apart in size: slide past each other
                 s.DeflectFrom(-new Vector2(Mathf.Sin(s.heading), Mathf.Cos(s.heading)));
@@ -654,7 +659,7 @@ namespace Snake3D
             if (s == snake) { Note("You bit your own tail! Back in 3", 3f); Sfx.I.Play("die", 0.7f); Haptics.Buzz(); shakeT = 0.3f; }
         }
 
-        static bool BitOwnTail(Snake s) => s.protect <= 0f && s.BitesSelf(s.HeadXZ);
+        static bool BitOwnTail(Snake s) => s.protect <= 0f && s.selfSafeT <= 0f && s.BitesSelf(s.HeadXZ);
 
         // ---------------- solo ----------------
         void StartDevourSolo()
