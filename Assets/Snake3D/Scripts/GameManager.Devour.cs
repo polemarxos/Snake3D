@@ -151,6 +151,7 @@ namespace Snake3D
             devRoot.SetParent(transform, false);
             BuildZones();
             var rng = new System.Random(seed);
+            MakeAnchors(rng);
             int id = 1;
             foreach (var d in EdDefs)
                 for (int i = 0; i < d.count; i++) PlaceEdible(d, rng, id++);
@@ -160,7 +161,7 @@ namespace Snake3D
         void ClearDevour()
         {
             devActive = false;
-            edibles.Clear(); movers.Clear(); giants.Clear(); statics.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); pulling.Clear(); devAll = null; brains.Clear(); devRelax = false; devShieldT = 0f;
+            edibles.Clear(); movers.Clear(); giants.Clear(); ggrid.Clear(); statics.Clear(); edById.Clear(); grid.Clear(); crit.Clear(); devEaten.Clear(); regrow.Clear(); pulling.Clear(); devAll = null; brains.Clear(); devRelax = false; devShieldT = 0f;
             if (devRoot != null) Destroy(devRoot.gameObject);
             devRoot = null;
             foreach (var s in soloSnakes) if (s != null && s != snake) Destroy(s.gameObject);
@@ -182,17 +183,24 @@ namespace Snake3D
             else CosmosZone(zone, out r0, out r1);
         }
 
-        static bool OnRoad(float rr, float pad) => Mathf.Abs(rr - RoadSub) < 6f + pad || Mathf.Abs(rr - RoadCity) < 9f + pad;
+        static bool OnRoad(float rr, float pad) => Mathf.Abs(rr - RoadSub) < 6f + pad || Mathf.Abs(rr - RoadCity) < 9f + pad || OnCountryLines(rr, pad);
 
         void PlaceEdible(EdDef d, System.Random rng, int id)
         {
-            ZoneRange(d.zone, out float r0, out float r1);
+            float r0 = 0f, r1 = 0f;
+            if (d.zone < 10) ZoneRange(d.zone, out r0, out r1);
             Vector2 p = Vector2.zero; float ang = 0f;
             bool ok = false;
             for (int tries = 0; tries < 30 && !ok; tries++)
             {
                 ang = R01(rng) * Mathf.PI * 2f;
                 float rr = Mathf.Sqrt(Mathf.Lerp(r0 * r0, r1 * r1, R01(rng)));
+                if (d.zone >= 10)
+                {
+                    if (!ClusterSpot(d.zone, rng, out var cp)) return;
+                    rr = cp.magnitude; ang = Mathf.Atan2(cp.y, cp.x);
+                }
+                if ((d.zone == 4 || d.zone >= 10) && InSea(rr, d.rad)) continue; // land things stay out of the sea
                 if (d.move == 2) rr = d.len + (R01(rng) < 0.5f ? -1f : 1f) * LaneOffset(d.len);
                 else if (OnRoad(rr, d.rad)) continue;
                 p = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rr;
@@ -207,7 +215,9 @@ namespace Snake3D
 
         bool FreeOfStatics(Vector2 p, float r)
         {
-            foreach (var o in giants) if ((o.p - p).magnitude < o.d.rad + r) return false;
+            nearBuf.Clear();
+            GiantsNear(p, r, nearBuf);
+            foreach (var o in nearBuf) if ((o.p - p).magnitude < o.d.rad + r) return false;
             if (r > 80f) return true; // giants only sit beyond the city, where small things are few
             int cx = Cell(p.x, GridCell), cy = Cell(p.y, GridCell);
             int span = Mathf.CeilToInt((r + 15f) / GridCell);
@@ -229,7 +239,7 @@ namespace Snake3D
         {
             edibles.Add(e); edById[e.id] = e;
             if (e.d.move != 0 && e.d.move != 4) { movers.Add(e); return; }
-            if (e.d.s >= 100f) { giants.Add(e); return; }
+            if (e.d.s >= 100f) { giants.Add(e); GiantAdd(e); return; }
             statics.Add(e);
             e.cell = Key(Cell(e.p.x, GridCell), Cell(e.p.y, GridCell));
             if (!grid.TryGetValue(e.cell, out var l)) grid[e.cell] = l = new List<Edible>();
@@ -256,7 +266,7 @@ namespace Snake3D
             }
             edibles.Remove(e);
             if (e.d.move != 0 && e.d.move != 4) movers.Remove(e);
-            else if (e.d.s >= 100f) giants.Remove(e);
+            else if (e.d.s >= 100f) { giants.Remove(e); GiantRemove(e); }
             else { statics.Remove(e); if (grid.TryGetValue(e.cell, out var l)) l.Remove(e); }
             regrow.Add(new KeyValuePair<float, Edible>(devT + RegrowTime, e));
         }
@@ -650,7 +660,7 @@ namespace Snake3D
                 for (int x = cx - span; x <= cx + span; x++)
                     for (int y = cy - span; y <= cy + span; y++)
                         if (grid.TryGetValue(Key(x, y), out var l)) nearBuf.AddRange(l);
-            foreach (var e in giants) if (Mathf.Abs(e.p.x - h.x) < r + e.d.rad && Mathf.Abs(e.p.y - h.y) < r + e.d.rad) nearBuf.Add(e);
+            GiantsNear(h, r, nearBuf);
             foreach (var e in movers) if (Mathf.Abs(e.p.x - h.x) < r + e.d.rad && Mathf.Abs(e.p.y - h.y) < r + e.d.rad) nearBuf.Add(e);
             if (crit.Count == 0 || r > 60f) return;
             int ccx = Cell(h.x, CritCell), ccy = Cell(h.y, CritCell), cs = Mathf.CeilToInt(r / CritCell) + 1;

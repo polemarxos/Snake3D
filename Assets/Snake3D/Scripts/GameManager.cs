@@ -647,9 +647,10 @@ namespace Snake3D
             float zs = dev ? (csz <= 10f ? Mathf.Pow(csz, 0.85f) : 7.08f * csz / 10f) * DevZoomMul : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f); // giants: the view keeps zooming out
             if (dev)
             {
-                RenderSettings.fogStartDistance = 25f + 40f * zs;
-                RenderSettings.fogEndDistance = 140f + 200f * zs;
-                cam.farClipPlane = 260f + 420f * zs;
+                DevourView(csz, zs, out float fs0, out float fe0, out float far0); // haze hides areas you're not big enough for yet
+                RenderSettings.fogStartDistance = fs0;
+                RenderSettings.fogEndDistance = fe0;
+                cam.farClipPlane = far0;
                 cam.nearClipPlane = zs > 1.2f ? 0.25f * zs : Mathf.Clamp(0.25f * zs, 0.02f, 0.3f);
                 QualitySettings.shadowDistance = Mathf.Max(40f, 60f * zs);
             }

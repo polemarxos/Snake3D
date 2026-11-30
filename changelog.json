@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour: the countryside and the big world are about half as wide and packed with things: about 90 farms (barn, silo, farmhouse, tractors, herds of cows, sheep and horses), 30 villages, 45 forests, industrial parks and 25 big cities full of skyscrapers and towers, plus more windmills, trucks, trains, stadiums, bridges, airports, ships and oil rigs.",
+      "Devour: crop fields and woods give the land a patchwork look instead of bare stripes.",
+      "Devour: a haze now hides the areas you're not big enough for yet, so space no longer shows on the horizon while you're still in the city.",
+      "Devour: more planes, helicopters, balloons, blimps, clouds and storms overhead, and space is fuller (more satellites, stations, asteroids, comets, moons and planets)."
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-11-30",
     "changes": [

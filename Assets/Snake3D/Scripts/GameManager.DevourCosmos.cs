@@ -12,49 +12,172 @@ namespace Snake3D
     /// </summary>
     public partial class GameManager
     {
-        const float CityEnd = 850f, CountryRoad = 1600f, Rail = 2400f, CountryEnd = 3000f, SeaStart = 5200f, SeaEnd = 6800f, BigEnd = 9000f;
+        const float CityEnd = 850f, CountryRoad = 1250f, Rail = 1650f, CountryEnd = 1900f, SeaStart = 3200f, SeaEnd = 4200f, BigEnd = 5500f;
 
         static EdDef D(EdKind k, string n, float s, float radF, int zone, int count, int move = 0, float speed = 0, float len = 0, float alt = 0, float glow = 0, float spin = 0)
             => new EdDef(k, n, s, radF, s, zone, count, 0, move, speed, len) { alt = alt, glow = glow, spin = spin };
+        /// <summary>A garden-to-city kind placed out here too (keeps its own model size).</summary>
+        static EdDef B(EdKind k, string n, float s, float radF, float design, int zone, int count, int move = 0, float speed = 0, float len = 0)
+            => new EdDef(k, n, s, radF, design, zone, count, 0, move, speed, len);
+
+        // clusters: things gather round anchor points (zone ids 10+)
+        const int ZFarm = 10, ZVillage = 11, ZForest = 12, ZIndustry = 13, ZMetro = 14;
+        static readonly int[] AnchorZone = { 3, 3, 3, 4, 4 };       // which area each cluster type lives in
+        static readonly int[] AnchorCount = { 90, 30, 45, 25, 25 };
+        static readonly float[] AnchorRadius = { 70f, 140f, 180f, 260f, 380f };
+        readonly List<Vector2>[] anchors = new List<Vector2>[5];
+
+        void MakeAnchors(System.Random rng)
+        {
+            for (int t = 0; t < 5; t++)
+            {
+                anchors[t] = new List<Vector2>();
+                ZoneRange(AnchorZone[t], out float r0, out float r1);
+                for (int i = 0; i < AnchorCount[t] * 4 && anchors[t].Count < AnchorCount[t]; i++)
+                {
+                    float a = R01(rng) * Mathf.PI * 2f, rr = Mathf.Sqrt(Mathf.Lerp(r0 * r0, r1 * r1, R01(rng)));
+                    if (rr - AnchorRadius[t] < r0 - 20f || rr + AnchorRadius[t] > r1 + 20f || InSea(rr, AnchorRadius[t])) continue;
+                    anchors[t].Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr);
+                }
+            }
+        }
+
+        bool ClusterSpot(int zone, System.Random rng, out Vector2 p)
+        {
+            var l = anchors[zone - 10];
+            p = Vector2.zero;
+            if (l == null || l.Count == 0) return false;
+            float a = R01(rng) * Mathf.PI * 2f, rr = Mathf.Sqrt(R01(rng)) * AnchorRadius[zone - 10];
+            p = l[rng.Next(l.Count)] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr;
+            return true;
+        }
+
+        static bool InSea(float rr, float pad) => rr > SeaStart - pad && rr < SeaEnd + pad;
+        static bool OnCountryLines(float rr, float pad) => Mathf.Abs(rr - CountryRoad) < 9f + pad || Mathf.Abs(rr - Rail) < 4f + pad;
+
+        // ---------------- giants: a coarse grid for the 100 m+ things ----------------
+        const float GCell = 2000f;
+        readonly Dictionary<long, List<Edible>> ggrid = new Dictionary<long, List<Edible>>();
+        readonly HashSet<Edible> gSeen = new HashSet<Edible>();
+
+        void GiantAdd(Edible e)
+        {
+            int x0 = Cell(e.basePos.x - e.d.rad, GCell), x1 = Cell(e.basePos.x + e.d.rad, GCell), y0 = Cell(e.basePos.y - e.d.rad, GCell), y1 = Cell(e.basePos.y + e.d.rad, GCell);
+            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++)
+            {
+                long k = Key(x, y);
+                if (!ggrid.TryGetValue(k, out var l)) ggrid[k] = l = new List<Edible>();
+                l.Add(e);
+            }
+        }
+
+        void GiantRemove(Edible e)
+        {
+            int x0 = Cell(e.basePos.x - e.d.rad, GCell), x1 = Cell(e.basePos.x + e.d.rad, GCell), y0 = Cell(e.basePos.y - e.d.rad, GCell), y1 = Cell(e.basePos.y + e.d.rad, GCell);
+            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++)
+                if (ggrid.TryGetValue(Key(x, y), out var l)) l.Remove(e);
+        }
+
+        /// <summary>Giants whose footprint may reach within r of p (each once).</summary>
+        void GiantsNear(Vector2 p, float r, List<Edible> into)
+        {
+            gSeen.Clear();
+            int x0 = Cell(p.x - r, GCell), x1 = Cell(p.x + r, GCell), y0 = Cell(p.y - r, GCell), y1 = Cell(p.y + r, GCell);
+            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++)
+                if (ggrid.TryGetValue(Key(x, y), out var l))
+                    foreach (var e in l)
+                        if (gSeen.Add(e) && Mathf.Abs(e.p.x - p.x) < r + e.d.rad && Mathf.Abs(e.p.y - p.y) < r + e.d.rad) into.Add(e);
+        }
+
+        // ---------------- haze: you only see as far as your size deserves ----------------
+        /// <summary>0 on Earth, 1 in space: from how far out the camera is, or how huge the snake has become.</summary>
+        float SpaceT()
+        {
+            if (cam == null) return 0f;
+            float r = new Vector2(cam.transform.position.x, cam.transform.position.z).magnitude;
+            return Mathf.Max(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BigEnd * 0.95f, BigEnd * 1.4f, r)),
+                             snake != null ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1500f, 6000f, snake.size)) : 0f);
+        }
+
+        /// <summary>Fog and view distance for Devour: a haze hides the areas you're not big enough for yet.</summary>
+        void DevourView(float size, float zs, out float fogStart, out float fogEnd, out float far)
+        {
+            fogStart = 25f + 40f * zs; fogEnd = 140f + 200f * zs; far = 260f + 420f * zs;
+            if (SpaceT() >= 0.6f) return; // no air in space: see everything
+            float haze = Mathf.Max(300f, 65f * size + 250f);
+            if (snake != null)
+            {
+                float toSpace = BigEnd - snake.HeadXZ.magnitude; // don't show the edge of space from far away
+                if (toSpace > 0f) haze = Mathf.Min(haze, Mathf.Max(toSpace + 500f, 600f));
+            }
+            if (fogEnd > haze) { fogEnd = haze; fogStart = haze * 0.3f; }
+            far = Mathf.Min(far, fogEnd * 1.1f);
+        }
 
         static readonly EdDef[] CosmosDefs =
         {
-            // countryside (zone 3)
-            D(EdKind.Sheep, "Sheep", 1.2f, 0.4f, 3, 600, 1, 0.5f, 10f),
-            D(EdKind.Cow, "Cow", 2.5f, 0.4f, 3, 700, 1, 0.4f, 12f),
-            D(EdKind.Horse, "Horse", 2.6f, 0.35f, 3, 300, 1, 1.6f, 25f),
-            D(EdKind.Tractor, "Tractor", 5f, 0.35f, 3, 250, 1, 2.5f, 40f),
-            D(EdKind.Truck, "Truck", 10f, 0.25f, 3, 120, 2, 20f, CountryRoad),
-            D(EdKind.Barn, "Barn", 18f, 0.4f, 3, 220),
-            D(EdKind.Silo, "Silo", 25f, 0.14f, 3, 180),
-            D(EdKind.Windmill, "Windmill", 45f, 0.08f, 3, 120),
-            D(EdKind.Train, "Train", 90f, 0.1f, 3, 12, 2, 32f, Rail),
-            // the big world (zone 4) and the sea (zone 7)
-            D(EdKind.Factory, "Factory", 110f, 0.35f, 4, 160),
-            D(EdKind.Ship, "Ship", 160f, 0.1f, 7, 60, 1, 6f, 600f),
-            D(EdKind.OilRig, "Oil rig", 230f, 0.25f, 7, 40),
-            D(EdKind.Stadium, "Stadium", 300f, 0.45f, 4, 50),
-            D(EdKind.Bridge, "Bridge", 400f, 0.05f, 4, 40),
-            D(EdKind.Airport, "Airport", 700f, 0.3f, 4, 25),
-            D(EdKind.Mountain, "Mountain", 1500f, 0.45f, 4, 40),
-            // in the sky (zone 6 low: over the city and countryside, zone 8 high: over the big world)
-            D(EdKind.Helicopter, "Helicopter", 15f, 0.4f, 6, 150, 3, 30f, 250f, 90f),
-            D(EdKind.Balloon, "Hot-air balloon", 20f, 0.3f, 6, 120, 3, 4f, 120f, 140f),
-            D(EdKind.Plane, "Plane", 60f, 0.4f, 6, 80, 3, 70f, 1000f, 220f),
-            D(EdKind.Plane, "Plane", 60f, 0.4f, 8, 80, 3, 70f, 1000f, 220f),
-            D(EdKind.Blimp, "Blimp", 80f, 0.4f, 6, 40, 3, 10f, 500f, 280f),
-            D(EdKind.Cloud, "Cloud", 300f, 0.45f, 8, 120, 3, 6f, 900f, 600f),
-            D(EdKind.Storm, "Storm", 1500f, 0.45f, 8, 25, 3, 10f, 2500f, 2000f),
+            // countryside, spread out (zone 3)
+            D(EdKind.Sheep, "Sheep", 1.2f, 0.4f, 3, 300, 1, 0.5f, 10f),
+            D(EdKind.Cow, "Cow", 2.5f, 0.4f, 3, 300, 1, 0.4f, 12f),
+            D(EdKind.Horse, "Horse", 2.6f, 0.35f, 3, 150, 1, 1.6f, 25f),
+            D(EdKind.Tractor, "Tractor", 5f, 0.35f, 3, 150, 1, 2.5f, 40f),
+            D(EdKind.Truck, "Truck", 10f, 0.25f, 3, 200, 2, 20f, CountryRoad),
+            D(EdKind.Barn, "Barn", 18f, 0.4f, 3, 80),
+            D(EdKind.Silo, "Silo", 25f, 0.14f, 3, 120),
+            D(EdKind.Windmill, "Windmill", 45f, 0.08f, 3, 220),
+            D(EdKind.Train, "Train", 90f, 0.1f, 3, 16, 2, 32f, Rail),
+            // farms
+            D(EdKind.Barn, "Barn", 18f, 0.4f, ZFarm, 180),
+            D(EdKind.Silo, "Silo", 25f, 0.14f, ZFarm, 180),
+            B(EdKind.House, "Farmhouse", 10f, 0.35f, 4.5f, ZFarm, 180),
+            D(EdKind.Tractor, "Tractor", 5f, 0.35f, ZFarm, 200, 1, 2f, 30f),
+            D(EdKind.Cow, "Cow", 2.5f, 0.4f, ZFarm, 1200, 1, 0.4f, 12f),
+            D(EdKind.Sheep, "Sheep", 1.2f, 0.4f, ZFarm, 1000, 1, 0.5f, 10f),
+            D(EdKind.Horse, "Horse", 2.6f, 0.35f, ZFarm, 300, 1, 1.4f, 20f),
+            // villages
+            B(EdKind.House, "House", 10f, 0.35f, 4.5f, ZVillage, 900),
+            B(EdKind.Shop, "Shop", 14f, 0.35f, 5f, ZVillage, 200),
+            B(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, ZVillage, 120),
+            B(EdKind.Tree, "Tree", 7f, 0.25f, 2.4f, ZVillage, 600),
+            B(EdKind.Human, "Person", 1.7f, 0.25f, 1.4f, ZVillage, 800, 1, 1.3f, 20f),
+            B(EdKind.Dog, "Dog", 0.7f, 0.45f, 1.1f, ZVillage, 200, 1, 1.4f, 10f),
+            B(EdKind.Cat, "Cat", 0.5f, 0.45f, 0.9f, ZVillage, 200, 1, 1f, 8f),
+            // forests
+            B(EdKind.Tree, "Tree", 7f, 0.25f, 2.4f, ZForest, 3500),
+            // the big world: spread out (zone 4), industry parks and big cities
+            D(EdKind.Factory, "Factory", 110f, 0.35f, 4, 200),
+            D(EdKind.Stadium, "Stadium", 300f, 0.45f, 4, 150),
+            D(EdKind.Bridge, "Bridge", 400f, 0.05f, 4, 80),
+            D(EdKind.Airport, "Airport", 700f, 0.3f, 4, 50),
+            D(EdKind.Mountain, "Mountain", 1500f, 0.45f, 4, 70),
+            D(EdKind.Factory, "Factory", 110f, 0.35f, ZIndustry, 500),
+            D(EdKind.Silo, "Silo", 25f, 0.14f, ZIndustry, 300),
+            B(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, ZIndustry, 300),
+            B(EdKind.Skyscraper, "Skyscraper", 60f, 0.22f, 9f, ZMetro, 900),
+            B(EdKind.Tower, "Tower", 30f, 0.23f, 7f, ZMetro, 700),
+            B(EdKind.Apartment, "Apartment block", 20f, 0.25f, 5.4f, ZMetro, 600),
+            D(EdKind.Stadium, "Stadium", 300f, 0.45f, ZMetro, 25),
+            // the sea (zone 7)
+            D(EdKind.Ship, "Ship", 160f, 0.1f, 7, 200, 1, 6f, 400f),
+            D(EdKind.OilRig, "Oil rig", 230f, 0.25f, 7, 120),
+            // in the sky (6: over the city and countryside, 8: over the big world)
+            D(EdKind.Helicopter, "Helicopter", 15f, 0.4f, 6, 300, 3, 30f, 250f, 90f),
+            D(EdKind.Balloon, "Hot-air balloon", 20f, 0.3f, 6, 250, 3, 4f, 120f, 140f),
+            D(EdKind.Plane, "Plane", 60f, 0.4f, 6, 150, 3, 70f, 800f, 220f),
+            D(EdKind.Blimp, "Blimp", 80f, 0.4f, 6, 80, 3, 10f, 400f, 280f),
+            D(EdKind.Plane, "Plane", 60f, 0.4f, 8, 200, 3, 70f, 1000f, 220f),
+            D(EdKind.Cloud, "Cloud", 300f, 0.45f, 8, 300, 3, 6f, 700f, 600f),
+            D(EdKind.Storm, "Storm", 1500f, 0.45f, 8, 60, 3, 10f, 1500f, 2000f),
             // space (zone 5)
-            D(EdKind.Satellite, "Satellite", 300f, 0.35f, 5, 300, 4, spin: 6f),
-            D(EdKind.Station, "Space station", 600f, 0.4f, 5, 150, 4, spin: 4f),
-            D(EdKind.Asteroid, "Asteroid", 1200f, 0.5f, 5, 300, 4, spin: 8f),
-            D(EdKind.Comet, "Comet", 2500f, 0.25f, 5, 120, 3, 400f, 9000f, 0f, 0.35f),
-            D(EdKind.Moon, "Moon", 5000f, 0.5f, 5, 50, 4, spin: 3f),
-            D(EdKind.Planet, "Planet", 9000f, 0.5f, 5, 30, 4, spin: 2f),
-            D(EdKind.RingPlanet, "Ringed planet", 14000f, 0.5f, 5, 15, 4, spin: 1.5f),
-            D(EdKind.Sun, "Sun", 25000f, 0.5f, 5, 4, 4, glow: 1f, spin: 1f),
-            D(EdKind.BlackHole, "Black hole", 45000f, 0.45f, 5, 2, 4, glow: 0.9f, spin: 6f),
+            D(EdKind.Satellite, "Satellite", 300f, 0.35f, 5, 600, 4, spin: 6f),
+            D(EdKind.Station, "Space station", 600f, 0.4f, 5, 300, 4, spin: 4f),
+            D(EdKind.Asteroid, "Asteroid", 1200f, 0.5f, 5, 900, 4, spin: 8f),
+            D(EdKind.Comet, "Comet", 2500f, 0.25f, 5, 220, 3, 400f, 7000f, 0f, 0.35f),
+            D(EdKind.Moon, "Moon", 5000f, 0.5f, 5, 120, 4, spin: 3f),
+            D(EdKind.Planet, "Planet", 9000f, 0.5f, 5, 60, 4, spin: 2f),
+            D(EdKind.RingPlanet, "Ringed planet", 14000f, 0.5f, 5, 30, 4, spin: 1.5f),
+            D(EdKind.Sun, "Sun", 25000f, 0.5f, 5, 6, 4, glow: 1f, spin: 1f),
+            D(EdKind.BlackHole, "Black hole", 45000f, 0.45f, 5, 3, 4, glow: 0.9f, spin: 6f),
         };
 
         static void CosmosZone(int zone, out float r0, out float r1)
@@ -62,10 +185,10 @@ namespace Snake3D
             switch (zone)
             {
                 case 3: r0 = CityEnd + 10f; r1 = CountryEnd - 20f; break;
-                case 4: r0 = CountryEnd + 40f; r1 = BigEnd - 200f; break;
-                case 5: r0 = BigEnd + 1000f; r1 = DevR - 1000f; break;
+                case 4: r0 = CountryEnd + 40f; r1 = BigEnd - 150f; break;
+                case 5: r0 = BigEnd + 800f; r1 = DevR - 1000f; break;
                 case 6: r0 = ZoneCity; r1 = CountryEnd; break;
-                case 7: r0 = SeaStart + 120f; r1 = SeaEnd - 120f; break;
+                case 7: r0 = SeaStart + 80f; r1 = SeaEnd - 80f; break;
                 default: r0 = CountryEnd; r1 = BigEnd; break; // 8
             }
         }
@@ -73,7 +196,7 @@ namespace Snake3D
         static float LaneOffset(float roadR) => roadR == Rail ? 0f : roadR == CountryRoad ? 4f : 3.75f;
 
         /// <summary>The area that suits a snake of this size (where it respawns and where bots roam).</summary>
-        static int ZoneForSize(float size) => size < 0.6f ? 0 : size < 6f ? 1 : size < 60f ? 2 : size < 200f ? 3 : size < 2000f ? 4 : 5;
+        static int ZoneForSize(float size) => size < 0.6f ? 0 : size < 6f ? 1 : size < 60f ? 2 : size < 250f ? 3 : size < 2500f ? 4 : 5;
 
         static string ZoneName(float r) => r < ZoneGarden ? "THE GARDEN" : r < ZoneCity ? "THE SUBURBS" : r < CityEnd ? "THE CITY" : r < CountryEnd ? "THE COUNTRYSIDE"
             : r < SeaStart ? "THE BIG WORLD" : r < SeaEnd ? "THE SEA" : r < BigEnd ? "THE BIG WORLD" : "SPACE";
@@ -94,20 +217,39 @@ namespace Snake3D
         void BuildOuterGround()
         {
             var mb = new MB();
-            Color field = Skins.H("9CCC65"), land = Skins.H("6E9F3A"), road = Skins.H("55595E"), rail = Skins.H("6D4C41"), sea = Skins.H("1E6FC0"), space = Skins.H("0B0B1C");
+            Color field = Skins.H("8DBF5A"), land = Skins.H("6E9F3A"), road = Skins.H("55595E"), rail = Skins.H("6D4C41"), sea = Skins.H("1E6FC0"), space = Skins.H("0B0B1C");
             const float y = 0.01f;
-            Ring(mb, CityEnd, CountryRoad - 8f, y, field, 0.22f, 720);
-            Ring(mb, CountryRoad - 8f, CountryRoad + 8f, y, road, 0.03f, 720);
-            Ring(mb, CountryRoad + 8f, Rail - 3f, y, field, 0.22f, 720);
-            Ring(mb, Rail - 3f, Rail + 3f, y, rail, 0.05f, 720);
-            Ring(mb, Rail + 3f, CountryEnd, y, field, 0.22f, 720);
+            Ring(mb, CityEnd, CountryRoad - 8f, y, field, 0.03f, 720);
+            Ring(mb, CountryRoad - 8f, CountryRoad + 8f, y, road, 0.02f, 720);
+            Ring(mb, CountryRoad + 8f, Rail - 3f, y, field, 0.03f, 720);
+            Ring(mb, Rail - 3f, Rail + 3f, y, rail, 0.03f, 720);
+            Ring(mb, Rail + 3f, CountryEnd, y, field, 0.03f, 720);
             world.MakeObj("Country", mb.Build("country"), devRoot, false);
             mb = new MB();
-            Ring(mb, CountryEnd, SeaStart, y, land, 0.2f, 720);
-            Ring(mb, SeaStart, SeaEnd, y, sea, 0.08f, 720);
-            Ring(mb, SeaEnd, BigEnd, y, land, 0.2f, 720);
-            Ring(mb, BigEnd, DevR, y, space, 0.5f, 720);
+            Ring(mb, CountryEnd, SeaStart, y, land, 0.03f, 720);
+            Ring(mb, SeaStart, SeaEnd, y, sea, 0.04f, 720);
+            Ring(mb, SeaEnd, BigEnd, y, land, 0.03f, 720);
+            Ring(mb, BigEnd, DevR, y, space, 0.1f, 720);
             world.MakeObj("BigWorld", mb.Build("bigworld"), devRoot, false);
+            // patchwork: crop fields in the countryside, woods and meadows in the big world
+            var rng = new System.Random(devSeed ^ 0x5F17);
+            Color[] crops = { Skins.H("D4C25A"), Skins.H("B5CF6B"), Skins.H("8B6B47"), Skins.H("A8C957"), Skins.H("C9B36A"), Skins.H("7FAE4E") };
+            Color[] wilds = { Skins.H("5E8C32"), Skins.H("4F7A2B"), Skins.H("7DA246"), Skins.H("8C8C5A") };
+            for (int pass = 0; pass < 2; pass++)
+            {
+                mb = new MB();
+                int n = pass == 0 ? 700 : 600;
+                for (int i = 0; i < n; i++)
+                {
+                    float r0 = pass == 0 ? CityEnd + 30f : CountryEnd + 60f, r1 = pass == 0 ? CountryEnd - 30f : BigEnd - 80f;
+                    float a = R01(rng) * Mathf.PI * 2f, rr = Mathf.Sqrt(Mathf.Lerp(r0 * r0, r1 * r1, R01(rng)));
+                    float w = pass == 0 ? 40f + R01(rng) * 90f : 150f + R01(rng) * 350f, l = w * (0.6f + R01(rng) * 0.9f);
+                    if (pass == 0 ? OnCountryLines(rr, w * 0.7f) : InSea(rr, l * 0.7f)) continue;
+                    Kit.Box(mb, Matrix4x4.TRS(new Vector3(Mathf.Cos(a) * rr, 0.012f + (i % 3) * 0.002f, Mathf.Sin(a) * rr), Quaternion.Euler(0, R01(rng) * 180f, 0), Vector3.one),
+                        new Vector3(w, 0.004f, l), pass == 0 ? crops[rng.Next(crops.Length)] : wilds[rng.Next(wilds.Length)]);
+                }
+                world.MakeObj(pass == 0 ? "Fields" : "Wilds", mb.Build("patches" + pass), devRoot, false);
+            }
         }
 
         // ---------------- leaving the sky: space colours and stars ----------------
@@ -116,9 +258,7 @@ namespace Snake3D
         void DevourSky()
         {
             if (!devActive || cam == null) return;
-            float r = new Vector2(cam.transform.position.x, cam.transform.position.z).magnitude;
-            float t = Mathf.Max(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BigEnd * 0.9f, BigEnd * 1.3f, r)),
-                                snake != null ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1500f, 9000f, snake.size)) : 0f);
+            float t = SpaceT();
             Color spaceCol = new Color(0.01f, 0.01f, 0.035f);
             cam.backgroundColor = Color.Lerp(daySky, spaceCol, t);
             RenderSettings.fogColor = cam.backgroundColor;
