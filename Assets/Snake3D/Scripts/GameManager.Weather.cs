@@ -161,6 +161,7 @@ namespace Snake3D
             float dusk = nightMap || !Save.DayNight ? 0f : Mathf.Max(Bump(t, 0.5f, 0.09f), Bump(t, 0.95f, 0.06f));
             Color sky = Color.Lerp(Color.Lerp(baseSky, Skins.H("FFA36E"), dusk * 0.8f), Skins.H("16203F"), night * 0.9f);
             cam.backgroundColor = sky;
+            daySky = sky;
             RenderSettings.fogColor = sky;
             sun.color = Color.Lerp(Color.Lerp(baseSun, Skins.H("FFB070"), dusk), Skins.H("A9BCFF"), night);
             sun.intensity = baseSunI * (1f - 0.62f * night) * (1f - 0.15f * dusk);
@@ -173,6 +174,8 @@ namespace Snake3D
         }
 
         /// <summary>Called every frame: where in the day are we?</summary>
+        Color daySky = new Color(0.6f, 0.8f, 1f); // last sky colour from the day/night cycle (Devour fades it to space)
+
         void TickDayNight()
         {
             float t = 0.1f;

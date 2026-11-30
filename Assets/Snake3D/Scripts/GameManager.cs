@@ -284,6 +284,7 @@ namespace Snake3D
             if (state != State.Paused) TickWeather(dt);
             if (state == State.Skins && !iconsBuilt) BuildIcons();
             TickDayNight();
+            DevourSky();
         }
 
         void TickAttract(float dt)
@@ -642,13 +643,15 @@ namespace Snake3D
             // bigger snakes (Devour) see further: pull the camera back and push the fog out
             // Devour starts mouse-sized: the camera comes right down to the grass (and near clip shrinks with it)
             bool dev = devActive && IsDevour;
-            float zs = dev ? Mathf.Pow(Mathf.Max(0.05f, cs.size), 0.85f) * DevZoomMul : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f);
+            float csz = Mathf.Max(0.05f, cs.size);
+            float zs = dev ? (csz <= 10f ? Mathf.Pow(csz, 0.85f) : 7.08f * csz / 10f) * DevZoomMul : Mathf.Pow(Mathf.Max(1f, cs.size), 0.85f); // giants: the view keeps zooming out
             if (dev)
             {
                 RenderSettings.fogStartDistance = 25f + 40f * zs;
                 RenderSettings.fogEndDistance = 140f + 200f * zs;
                 cam.farClipPlane = 260f + 420f * zs;
-                cam.nearClipPlane = Mathf.Clamp(0.25f * zs, 0.02f, 0.3f);
+                cam.nearClipPlane = zs > 1.2f ? 0.25f * zs : Mathf.Clamp(0.25f * zs, 0.02f, 0.3f);
+                QualitySettings.shadowDistance = Mathf.Max(40f, 60f * zs);
             }
             else
             {
@@ -664,7 +667,7 @@ namespace Snake3D
             {
                 orbitA += dt * 0.12f;
                 Vector3 center = (state == State.Dying || state == State.Over) ? deathPoint : head;
-                float dist = state == State.Dying || state == State.Over ? 11f : 15f;
+                float dist = (state == State.Dying || state == State.Over ? 11f : 15f) * (dev ? Mathf.Max(1f, zs) : 1f);
                 target = center + new Vector3(Mathf.Sin(orbitA), 0, Mathf.Cos(orbitA)) * dist + Vector3.up * (dist * 0.65f);
                 look = center + Vector3.up * 0.5f;
                 if (state == State.Skins)

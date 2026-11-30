@@ -135,7 +135,8 @@ namespace Snake3D
             // Lay a straight trail behind the start so the body appears stretched out
             Vector3 back = -MathX.Dir(heading);
             float trail = length * Sp + 2f;
-            for (float d = trail; d > 0f; d -= 0.1f) path.Add(pos + back * d);
+            float pstep = Mathf.Max(0.1f, Sp * 0.2f); // giant Devour snakes: don't lay millions of points
+            for (float d = trail; d > 0f; d -= pstep) path.Add(pos + back * d);
             path.Add(pos);
 
             for (int i = 0; i < length - 1; i++) AddSeg();
@@ -267,7 +268,7 @@ namespace Snake3D
         void AddPathPoint()
         {
             int n = path.Count;
-            if (n < 2 || (path[n - 2] - pos).sqrMagnitude > 0.01f) path.Add(pos);
+            if (n < 2 || (path[n - 2] - pos).sqrMagnitude > 0.01f * Mathf.Max(1f, size * size)) path.Add(pos);
             else path[n - 1] = pos;
         }
 

@@ -16,7 +16,7 @@ namespace Snake3D
         // keys
         public const string Points = "points", Golden = "golden", Butterflies = "bfly", Dashes = "dash", Kills = "kills",
             OnlineGames = "ogames", OnlineWins = "owins", Powers = "powers", ShieldSaves = "shields", Dailies = "dailies", Bosses = "bosses",
-            DevourEats = "deveats", Skyscrapers = "skyscr", People = "people", SnakesEaten = "snakeeat", DevourWins = "devwins";
+            DevourEats = "deveats", Skyscrapers = "skyscr", People = "people", SnakesEaten = "snakeeat", DevourWins = "devwins", Planets = "planets", BlackHoles = "blackholes";
         public static int Apples => Save.TotalApples;
         public static int Games => Save.Games;
     }
@@ -81,6 +81,8 @@ namespace Snake3D
             new AchDef("dev5", "Big Appetite", "Reach size 10 m in Devour", () => Run.maxDevSize >= 10f),
             new AchDef("devsky", "Skyline Snack", "Eat a skyscraper in Devour", () => Stats.Get(Stats.Skyscrapers) >= 1),
             new AchDef("devsnake", "Snake Eater", "Swallow 10 snakes in Devour", () => Stats.Get(Stats.SnakesEaten) >= 10, () => Stats.Get(Stats.SnakesEaten), 10),
+            new AchDef("devplanet", "Planet Eater", "Swallow a planet in Devour", () => Stats.Get(Stats.Planets) >= 1),
+            new AchDef("devhole", "Event Horizon", "Swallow a black hole in Devour", () => Stats.Get(Stats.BlackHoles) >= 1),
             new AchDef("devwin", "Top of the Food Chain", "Be the biggest snake in a Devour round", () => Stats.Get(Stats.DevourWins) >= 1),
             new AchDef("pts10k", "Point Hoarder", "Earn 10,000 points in total", () => Stats.Get(Stats.Points) >= 10000, () => Stats.Get(Stats.Points), 10000),
         };

@@ -42,6 +42,8 @@ namespace Snake3D
     /// <summary>The meadow: terrain, scenery, obstacles, food, butterflies and particle bits.</summary>
     public class World : MonoBehaviour
     {
+        /// <summary>Devour's endless world (tens of km): skip the hedge, forest, mountains and clouds; Devour draws its own ground rings.</summary>
+        public static bool Huge => R > 5000f;
         public static float R = 30f; // playable radius (Devour's town is bigger)
         /// <summary>Scenery scale: 1 on normal maps, bigger on the huge Devour world.</summary>
         public static float Big => Mathf.Max(1f, R / 60f);
@@ -183,7 +185,7 @@ namespace Snake3D
 
             // Terrain
             var g = new MB();
-            float ext = R > 100f ? R + 80f * Big + 60f : Mathf.Max(130f, R + 200f), step = R > 100f ? 20f : 2.6f; // huge Devour world: ground reaches under the far forest
+            float ext = Huge ? 826f : R > 100f ? R + 80f * Big + 60f : Mathf.Max(130f, R + 200f), step = R > 100f ? 20f : 2.6f; // huge Devour world: ground reaches under the far forest
             Color g1 = B.g1, g2 = B.g2, g3 = B.g3;
             for (float x = -ext; x < ext; x += step)
                 for (float z = -ext; z < ext; z += step)
@@ -200,6 +202,8 @@ namespace Snake3D
                 }
             var ground = MakeObj("Ground", g.Build("ground"), root, false);
 
+            if (!Huge)
+            {
             // Dirt ring just inside the hedge, so the edge reads clearly
             var ring = new MB();
             int segs = R > 100f ? 240 : 96;
@@ -225,6 +229,8 @@ namespace Snake3D
             }
             MakeObj("Hedge", hedge.Build("hedge"), root);
 
+            }
+
             // Grass and flowers
             var gr = new MB();
             for (int i = 0; i < B.grassCount; i++)
@@ -245,6 +251,8 @@ namespace Snake3D
             var grassGo = MakeObj("Grass", gr.Build("grass"), root, false);
             if (B.grassGlow > 0f) Tint(grassGo.GetComponent<Renderer>(), Color.white, B.grassGlow);
 
+            if (!Huge)
+            {
             // Forest outside the hedge
             var forest = new MB();
             for (int i = 0; i < 260; i++)
@@ -308,10 +316,12 @@ namespace Snake3D
             }
             MakeObj("Mountains", mtn.Build("mountains"), root, false);
 
+            }
+
             // Clouds
             cloudRoot = new GameObject("Clouds").transform;
             cloudRoot.SetParent(transform, false);
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < (Huge ? 0 : 12); i++)
             {
                 var cmb = new MB();
                 Kit.Cloud(cmb, Matrix4x4.identity, 300 + i);

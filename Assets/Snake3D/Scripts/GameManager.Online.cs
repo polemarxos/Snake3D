@@ -22,7 +22,7 @@ namespace Snake3D
         const int NetPort = 1884, Proto = 1, MaxPlayers = 4;
         const string Base = "bg/meadowsnake/";
         float matchTotal = 180f;
-        const float MatchTime = 180f, DevMatchTime = 600f, RespawnDelay = 3f, SendRate = 1f / 12f;
+        const float MatchTime = 180f, DevMatchTime = 900f, RespawnDelay = 3f, SendRate = 1f / 12f;
 
         class Member
         {

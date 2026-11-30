@@ -1,5 +1,19 @@
 [
   {
+    "version": "2.0.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour goes to space! The world keeps zooming out as you grow: past the city come the countryside, the big world with a sea, and then space, about 200 km across in all.",
+      "Countryside: sheep, cows and horses (walking on four legs), tractors and trucks with turning wheels, barns, silos, windmills with spinning blades, and trains on a railway ring.",
+      "The big world: factories, stadiums, bridges, airports and mountains, plus a sea with ships and oil rigs.",
+      "In the sky: helicopters with spinning rotors, hot-air balloons, planes, blimps, clouds and thunderstorms fly overhead. They pass over you until you're big enough to eat them.",
+      "Space: satellites, space stations, asteroids, comets, moons, planets, ringed planets, suns and black holes. The sky turns black and stars come out as you leave the atmosphere.",
+      "Sizes now show in km once you pass 1,000 m. The camera keeps pulling back so even a planet-eating snake fits on screen.",
+      "Devour rounds are now 15 minutes.",
+      "New awards: Planet Eater and Event Horizon."
+    ]
+  },
+  {
     "version": "1.15.3",
     "date": "2026-11-30",
     "changes": [
