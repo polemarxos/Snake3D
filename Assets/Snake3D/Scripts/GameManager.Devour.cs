@@ -648,15 +648,22 @@ namespace Snake3D
             s.steer = Mathf.Lerp(s.steer, Mathf.Clamp(diff * 1.6f + sloppy, -1f, 1f), 0.12f + 0.08f * b.skill);
         }
 
-        /// <summary>Head ran into its own body: the snake dies and respawns (at half size, somewhere safe).</summary>
+        /// <summary>Head ran into its own body: the snake loses half its size and half its body on the spot (no death).</summary>
         void DevSelfBite(Snake s)
         {
-            s.alive = false;
-            s.ResetPop();
-            devPopping.Add(s);
-            soloRespawn[s] = clock + RespawnDelay;
-            world.Burst(s.pos + Vector3.up * 0.4f * s.size, Color.white, 12, 3f * s.size, 0.12f * s.size);
-            if (s == snake) { Note("You bit your own tail! Back in 3", 3f); Sfx.I.Play("die", 0.7f); Haptics.Buzz(); shakeT = 0.3f; }
+            float before = s.size;
+            s.size = Mathf.Max(StartSize, s.size * 0.5f);
+            Vector3 cut = s.Shrink(s.Length / 2);
+            segAcc[s] = 0f;
+            s.selfSafeT = 2f; // time to untangle
+            world.Burst(cut + Vector3.up * 0.3f * before, Color.white, 14, 3f * before, 0.12f * before);
+            if (s == snake)
+            {
+                score = Mathf.RoundToInt(s.size * 100f);
+                Note("You bit your own tail! Size " + SizeText(before) + " to " + SizeText(s.size), 2.5f);
+                Sfx.I.Play("die", 0.6f, 1.3f); Haptics.Buzz(); shakeT = 0.25f;
+                AddPopup(s.pos + Vector3.up * s.size, "-" + SizeText(before - s.size), Skins.H("FF8A65"), 1.1f);
+            }
         }
 
         static bool BitOwnTail(Snake s) => s.protect <= 0f && s.selfSafeT <= 0f && s.BitesSelf(s.HeadXZ);
@@ -724,7 +731,7 @@ namespace Snake3D
                 if (s == snake) ReadControls(dt); else DevBotSteer(s, soloSnakes);
                 s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
-                if (BitOwnTail(s)) { DevSelfBite(s); continue; }
+                if (BitOwnTail(s)) DevSelfBite(s);
                 var e = DevourContacts(s);
                 if (e != null) DevEat(s, e);
                 var victim = DevourSnakeContact(s, soloSnakes);
@@ -1225,7 +1232,7 @@ namespace Snake3D
                 else DevBotSteer(s, allSnakes);
                 s.speed = DevSpeed(s.size); s.turnMul = DevTurn(s.size);
                 s.Step(dt);
-                if (BitOwnTail(s)) { Send(new NetMsg { k = "gulp", p = s.id, by = s.id }); OnGulp(s.id, s.id); continue; }
+                if (BitOwnTail(s)) DevSelfBite(s); // size and body length reach the other phones in the normal state updates
                 var e = DevourContacts(s);
                 if (e != null)
                 {

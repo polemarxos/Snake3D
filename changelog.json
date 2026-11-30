@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.2",
+    "date": "2026-11-30",
+    "changes": [
+      "Devour: biting your own tail no longer kills you. You lose half your size and half your body on the spot and keep playing; the size on screen drops straight away and shows how much you lost."
+    ]
+  },
+  {
     "version": "1.13.1",
     "date": "2026-11-30",
     "changes": [

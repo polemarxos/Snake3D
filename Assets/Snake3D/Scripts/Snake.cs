@@ -177,6 +177,21 @@ namespace Snake3D
             if (bulge) bulges.Add(0f);
         }
 
+        /// <summary>Drops the last n body segments (keeps at least 6). Returns where the cut-off part was, for effects.</summary>
+        public Vector3 Shrink(int n)
+        {
+            Vector3 at = pos;
+            n = Mathf.Min(n, segs.Count - 6);
+            for (int i = 0; i < n; i++)
+            {
+                int last = segs.Count - 1;
+                at = segs[last].position;
+                Destroy(segs[last].gameObject);
+                segs.RemoveAt(last); segR.RemoveAt(last); segPos.RemoveAt(last);
+            }
+            return at;
+        }
+
         public void Boost()
         {
             if (boostCD > 0f || !alive) return;
@@ -265,6 +280,7 @@ namespace Snake3D
             boostT = boost ? 0.2f : 0f;
             int want = len - Length;
             if (want > 0) Grow(want, false);
+            else if (want < 0) Shrink(-want);
         }
 
         public void InitNet(Vector3 p, float h)
