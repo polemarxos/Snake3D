@@ -897,17 +897,24 @@ namespace Snake3D
                 if (Btn(R(px + t * (tw + 10), 150, tw, 70), WardTabs[t], wardTab == t ? sBtnSel : sBtnSmall)) wardTab = t;
 
             int count = wardTab == 0 ? Skins.All.Length : Cosmetic.Of((CosKind)(wardTab - 1)).Count;
-            float rowS = 100f, tileW = (pw - 12) / 2f, tileH = 90, gy = VH - 160 - Mathf.Ceil(count / 2f) * rowS;
+            float rowS = 100f, tileW = (pw - 12) / 2f, tileH = 90;
+            // pages: as many rows as fit between the tabs and the BACK button
+            int rowsFit = Mathf.Max(2, Mathf.FloorToInt((VH - 170f - 240f) / rowS)), perPage = rowsFit * 2;
+            int pages = Mathf.Max(1, Mathf.CeilToInt(count / (float)perPage));
+            if (wardTab != lastWardTab) { wardPage = 0; lastWardTab = wardTab; }
+            wardPage = Mathf.Clamp(wardPage, 0, pages - 1);
+            int first = wardPage * perPage, last = Mathf.Min(count, first + perPage);
+            float gy = 240f;
             var name = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(26), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
             var sub = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = F(19), wordWrap = false, clipping = TextClipping.Clip };
             var sub2 = new GUIStyle(sub) { fontSize = F(17) };
 
             if (wardTab == 0)
             {
-                for (int i = 0; i < Skins.All.Length; i++)
+                for (int i = first; i < last; i++)
                 {
                     var sk = Skins.All[i];
-                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * rowS, tileW, tileH);
+                    Rect r = R(px + ((i - first) % 2) * (tileW + 12), gy + ((i - first) / 2) * rowS, tileW, tileH);
                     bool on = Save.Skin == i;
                     if (GUI.Button(r, GUIContent.none, on ? sBtnSel : sk.Unlocked ? sBtn : sBtnOff))
                     {
@@ -934,10 +941,10 @@ namespace Snake3D
                 var kind = (CosKind)(wardTab - 1);
                 var list = Cosmetic.Of(kind);
                 int eq = Cosmetic.Equipped(kind);
-                for (int i = 0; i < list.Count; i++)
+                for (int i = first; i < last; i++)
                 {
                     var c = list[i];
-                    Rect r = R(px + (i % 2) * (tileW + 12), gy + (i / 2) * rowS, tileW, tileH);
+                    Rect r = R(px + ((i - first) % 2) * (tileW + 12), gy + ((i - first) / 2) * rowS, tileW, tileH);
                     bool on = eq == c.index;
                     if (GUI.Button(r, GUIContent.none, on ? sBtnSel : c.Unlocked ? sBtn : sBtnOff))
                     {
@@ -966,9 +973,16 @@ namespace Snake3D
                     }
                 }
             }
+            if (pages > 1)
+            {
+                if (wardPage > 0 && Btn(R(px, VH - 140, 130, 96), "<", sBtnSmall)) wardPage--;
+                if (wardPage < pages - 1 && Btn(R(px + pw - 130, VH - 140, 130, 96), ">", sBtnSmall)) wardPage++;
+                Label(R(0, VH - 175, VW, 32), (wardPage + 1) + " / " + pages, new GUIStyle(sSmall) { fontSize = F(20) });
+            }
             if (Btn(R(VW / 2 - 160, VH - 140, 320, 96), "BACK")) state = State.Title;
         }
 
+        int wardPage, lastWardTab = -1;
         string buyKey; float buyUntil;
         string BuyText(string key, int price) => buyKey == key && Time.unscaledTime < buyUntil ? "Tap again: buy " + price : "or buy: " + price + " coins";
 

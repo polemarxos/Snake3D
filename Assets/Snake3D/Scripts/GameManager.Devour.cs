@@ -953,7 +953,7 @@ namespace Snake3D
                 float a = i * 2.09f + 0.6f;
                 var b = MakeDevSnake("bot" + i, BotNames[Random.Range(0, BotNames.Length)], Skins.All[Random.Range(1, Skins.All.Length)], 0, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 3f, a + Mathf.PI * 0.5f);
                 b.isBot = true;
-                if (Random.value < 0.6f) b.Dress(Random.Range(1, 13), Random.value < 0.4f ? Random.Range(1, 8) : 0, 0);
+                if (Random.value < 0.6f) b.Dress(Random.Range(1, 21), Random.value < 0.4f ? Random.Range(1, 21) : 0, 0);
             }
             score = 0; apples = 0; combo = 1; playTime = 0f; newBest = false; unlockMsg = null;
             Run.Reset(false);

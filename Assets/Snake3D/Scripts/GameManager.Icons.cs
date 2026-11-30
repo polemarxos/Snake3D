@@ -92,10 +92,22 @@ namespace Snake3D
                     case 5: col = Skins.H("F06292"); break;
                     case 6: col = Color.HSVToRGB(k / 7f, 0.7f, 1f); break;
                     case 8: col = k % 2 == 0 ? Skins.H("212121") : Skins.H("5D4037"); break;
+                    case 9: col = k % 2 == 0 ? Color.white : Skins.H("B3E5FC"); break;
+                    case 10: col = k % 2 == 0 ? Skins.H("7E57C2") : Skins.H("42A5F5"); break;
+                    case 11: col = Skins.H("FFF59D"); break;
+                    case 12: col = Skins.H("F48FB1"); break;
+                    case 13: col = Color.HSVToRGB(Mathf.Repeat(k * 0.37f, 1f), 0.75f, 1f); break;
+                    case 14: col = k % 2 == 0 ? Skins.H("76FF03") : Skins.H("558B2F"); break;
+                    case 15: col = Color.Lerp(Skins.H("311B92"), Skins.H("00B0FF"), k / 6f); break;
+                    case 16: col = k % 3 == 0 ? Color.white : Skins.H("F8BBD0"); break;
+                    case 17: col = Skins.H("FFD54F"); break;
+                    case 18: col = k % 2 == 0 ? Skins.H("1A237E") : Skins.H("0B0B1C"); break;
+                    case 19: col = Color.Lerp(Skins.H("D50000"), Skins.H("FF6D00"), k / 6f); break;
+                    case 20: col = Color.HSVToRGB(Mathf.Lerp(0.35f, 0.8f, k / 6f), 0.7f, 1f); break;
                     default: col = k % 2 == 0 ? Skins.H("FFD54F") : Color.white; break;
                 }
                 GUI.color = col;
-                GUI.DrawTexture(new Rect(x - s / 2, y - s / 2, s, s), trail == 3 || trail == 2 ? tDot : tWhite);
+                GUI.DrawTexture(new Rect(x - s / 2, y - s / 2, s, s), trail == 3 || trail == 2 || trail == 9 || trail == 12 || trail == 15 || trail == 17 ? tDot : tWhite);
             }
             GUI.color = Color.white;
         }

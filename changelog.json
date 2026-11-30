@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-11-30",
+    "changes": [
+      "Wardrobe: 20 hats, 20 glasses and 20 trails, each one different.",
+      "New hats: Pirate Hat, Santa Hat, Baseball Cap, Space Helmet, Bunny Ears, Graduation Cap and Unicorn Horn.",
+      "New glasses: Cat-Eye, Nerd (taped), Cyber Visor, Eye Patch, Swim Goggles, Steampunk Goggles, Pixel Shades, Funny Nose, Diamond Shades, Flower Shades, Bandit Mask and Masquerade Mask.",
+      "New trails: Snowflakes, Music Notes, Lightning, Bubblegum, Confetti, Toxic Glow, Galaxy, Petals, Gold Coins, Ink, Lava and Aurora.",
+      "Unlock them with total points, with awards (including the Devour ones), or buy them with coins.",
+      "The wardrobe now has pages so every item fits on screen."
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-11-30",
     "changes": [
