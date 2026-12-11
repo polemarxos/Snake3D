@@ -20,7 +20,7 @@ namespace Snake3D
         }
     }
 
-    public enum Mode { Classic = 0, Zen = 1, Online = 2, Devour = 3 }
+    public enum Mode { Classic = 0, Zen = 1, Online = 2 }
 
     public static class Save
     {
@@ -41,10 +41,7 @@ namespace Snake3D
         public static bool Music { get => B("mus", true); set => SB("mus", value); }
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
-        public static int DevZoom { get => Mathf.Clamp(PlayerPrefs.GetInt("devzoom", 0), 0, 2); set { PlayerPrefs.SetInt("devzoom", value); PlayerPrefs.Save(); } }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
-        /// <summary>Devour: how many computer snakes share the garden (0-3).</summary>
-        public static int DevBots { get => Mathf.Clamp(PlayerPrefs.GetInt("devbots", 3), 0, 3); set { PlayerPrefs.SetInt("devbots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
         /// <summary>Classic setup: computer snakes (0 = the plain Classic game) and the match mode (0 free-for-all, 1 king of the hill, 2 last snake standing).</summary>
         public static int SoloBots { get => Mathf.Clamp(PlayerPrefs.GetInt("solobots", 0), 0, 3); set { PlayerPrefs.SetInt("solobots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
         public static int SoloMode { get => Mathf.Clamp(PlayerPrefs.GetInt("solomode", 0), 0, 2); set { PlayerPrefs.SetInt("solomode", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); } }

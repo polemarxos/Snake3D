@@ -9,8 +9,6 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 - **Classic mode**: gets faster with every apple. **Daily challenge**: the same map and goal for everyone each day, with a streak.
 - **Power-ups**: Magnet, Shield, Double Points, Ghost. **Weather** per landscape and a **day/night** cycle.
 - **Coins & shop** in the Wardrobe, **online leaderboards** (week / all-time / online, retained MQTT messages `bg/meadowsnake/lb/<id>`), a **giant boss snake** in Classic, and **quick chat** online.
-- **Devour**: one endless world that zooms out as you grow: garden → suburbs → city → countryside → the big world and sea → space. Start just bigger than a mouse and eat everything smaller, from ants to skyscrapers, mountains, planets and black holes; bigger snakes swallow smaller ones; 15 minutes, biggest wins (solo vs 3 computer snakes, or online).
-- **Relax**: Devour with no timer, no score and no danger from computer snakes.
 - **Online modes**: Free-for-all, Teams 2v2, King of the Hill, Last Snake Standing.
 - **Awards**: 23 achievements. **Wardrobe**: skins, 10 hats, 7 glasses and 6 trails, unlocked by total points or awards (shown to other players online).
 - **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.

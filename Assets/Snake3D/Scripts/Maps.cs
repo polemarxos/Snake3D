@@ -73,7 +73,6 @@ namespace Snake3D
                 mountain = H("7A98A6"), cap = Color.white, cloud = Color.white, log = H("8B5E3C"), grassCount = 1400, tall = Tall.Round, tall2 = Tall.Pine, rock = Rocky.Grey },
         };
 
-        public static readonly MapDef DevourMap = new MapDef("Garden Town", 11, Pattern.Empty);
 
         public static readonly MapDef[] All =
         {

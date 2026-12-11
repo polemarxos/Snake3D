@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.4.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Devour and Relax are removed, from the main menu and from online rooms. The menu now has a single PLAY button that opens the Classic setup (play alone or with computer snakes).",
+      "The six wardrobe items that needed a Devour award now unlock with total points instead: Bandit Mask 4,000, Eye Patch 5,000, Cyber Visor 9,000, Lightning 11,000, Space Helmet 30,000 and Galaxy 35,000. Anything you already own stays yours."
+    ]
+  },
+  {
     "version": "2.3.0",
     "date": "2026-12-11",
     "changes": [
