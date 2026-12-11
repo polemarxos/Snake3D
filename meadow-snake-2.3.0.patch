@@ -1,0 +1,441 @@
+From 1aa5be14f247403ee21562a4b860664481411792 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 10:50:35 +0000
+Subject: [PATCH] 2.3.0: Classic with computer snakes (setup screen, 3 modes),
+ Devour computer snakes setting
+
+---
+ Assets/Snake3D/Scripts/Core.cs               | 13 ++++
+ Assets/Snake3D/Scripts/GameManager.Devour.cs |  9 +--
+ Assets/Snake3D/Scripts/GameManager.Emotes.cs |  6 +-
+ Assets/Snake3D/Scripts/GameManager.Online.cs | 39 ++++++----
+ Assets/Snake3D/Scripts/GameManager.Solo.cs   | 75 ++++++++++++++++++++
+ Assets/Snake3D/Scripts/GameManager.cs        | 18 +++--
+ changelog.json                               | 12 +++-
+ version.txt                                  |  2 +-
+ 8 files changed, 144 insertions(+), 30 deletions(-)
+ create mode 100644 Assets/Snake3D/Scripts/GameManager.Solo.cs
+
+diff --git a/Assets/Snake3D/Scripts/Core.cs b/Assets/Snake3D/Scripts/Core.cs
+index 3408410..cee2508 100644
+--- a/Assets/Snake3D/Scripts/Core.cs
++++ b/Assets/Snake3D/Scripts/Core.cs
+@@ -43,6 +43,19 @@ namespace Snake3D
+         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
+         public static int DevZoom { get => Mathf.Clamp(PlayerPrefs.GetInt("devzoom", 0), 0, 2); set { PlayerPrefs.SetInt("devzoom", value); PlayerPrefs.Save(); } }
+         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
++        /// <summary>Devour: how many computer snakes share the garden (0-3).</summary>
++        public static int DevBots { get => Mathf.Clamp(PlayerPrefs.GetInt("devbots", 3), 0, 3); set { PlayerPrefs.SetInt("devbots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
++        /// <summary>Classic setup: computer snakes (0 = the plain Classic game) and the match mode (0 free-for-all, 1 king of the hill, 2 last snake standing).</summary>
++        public static int SoloBots { get => Mathf.Clamp(PlayerPrefs.GetInt("solobots", 0), 0, 3); set { PlayerPrefs.SetInt("solobots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
++        public static int SoloMode { get => Mathf.Clamp(PlayerPrefs.GetInt("solomode", 0), 0, 2); set { PlayerPrefs.SetInt("solomode", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); } }
++        public static int SoloBest(int gm) => PlayerPrefs.GetInt("sbest_" + gm, 0);
++        public static bool SubmitSolo(int gm, int s)
++        {
++            if (s <= SoloBest(gm)) return false;
++            PlayerPrefs.SetInt("sbest_" + gm, s);
++            PlayerPrefs.Save();
++            return true;
++        }
+         public static bool Joystick { get => B("joystick", true); set => SB("joystick", value); }
+         public static bool DayNight { get => B("daynight", true); set => SB("daynight", value); }
+         public static string PlayerName
+diff --git a/Assets/Snake3D/Scripts/GameManager.Devour.cs b/Assets/Snake3D/Scripts/GameManager.Devour.cs
+index 2e6c062..2bef5fb 100644
+--- a/Assets/Snake3D/Scripts/GameManager.Devour.cs
++++ b/Assets/Snake3D/Scripts/GameManager.Devour.cs
+@@ -948,9 +948,10 @@ namespace Snake3D
+             if (snake != null) Destroy(snake.gameObject);
+             snake = MakeDevSnake("me", Save.PlayerName, Skins.Current, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), new Vector2(0, -0.8f), 0f);
+             snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
+-            for (int i = 0; i < 3; i++)
++            int nBots = Save.DevBots;
++            for (int i = 0; i < nBots; i++)
+             {
+-                float a = i * 2.09f + 0.6f;
++                float a = i * (Mathf.PI * 2f / nBots) + 0.6f;
+                 var b = MakeDevSnake("bot" + i, BotNames[Random.Range(0, BotNames.Length)], Skins.All[Random.Range(1, Skins.All.Length)], 0, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 3f, a + Mathf.PI * 0.5f);
+                 b.isBot = true;
+                 if (Random.value < 0.6f) b.Dress(Random.Range(1, 21), Random.value < 0.4f ? Random.Range(1, 21) : 0, 0);
+@@ -1119,7 +1120,7 @@ namespace Snake3D
+             newBest = Save.SubmitScore(Mode.Devour, score);
+             Save.Games = Save.Games + 1;
+             AddPoints(score / 10);
+-            bool won = devRanking.Count > 0 && devRanking[0].Key.EndsWith("(you)");
++            bool won = soloSnakes.Count > 1 && devRanking.Count > 0 && devRanking[0].Key.EndsWith("(you)"); // a win needs someone to beat
+             if (won) Stats.Add(Stats.DevourWins);
+             Ach.Evaluate();
+             Sfx.I.Play(won ? "best" : "tick", 0.7f);
+@@ -1585,7 +1586,7 @@ namespace Snake3D
+         {
+             float pw = Mathf.Min(620, VW - 60), px = (VW - pw) / 2, top = VH * 0.16f;
+             int place = devRanking == null ? 1 : devRanking.FindIndex(k => k.Key.EndsWith("(you)")) + 1;
+-            Label(R(0, top - 120, VW, 100), place == 1 ? "BIGGEST SNAKE!" : place == 2 ? "2ND BIGGEST" : place == 3 ? "3RD BIGGEST" : place + "TH BIGGEST", new GUIStyle(sBig) { fontSize = F(64) }, place == 1 ? Skins.H("FFE082") : Color.white);
++            Label(R(0, top - 120, VW, 100), devRanking != null && devRanking.Count == 1 ? "YOUR SIZE" : place == 1 ? "BIGGEST SNAKE!" : place == 2 ? "2ND BIGGEST" : place == 3 ? "3RD BIGGEST" : place + "TH BIGGEST", new GUIStyle(sBig) { fontSize = F(64) }, place == 1 ? Skins.H("FFE082") : Color.white);
+             int n = devRanking == null ? 0 : devRanking.Count;
+             Panel(R(px, top, pw, 60 + n * 90));
+             var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+diff --git a/Assets/Snake3D/Scripts/GameManager.Emotes.cs b/Assets/Snake3D/Scripts/GameManager.Emotes.cs
+index 1e0a2c4..8573dad 100644
+--- a/Assets/Snake3D/Scripts/GameManager.Emotes.cs
++++ b/Assets/Snake3D/Scripts/GameManager.Emotes.cs
+@@ -19,8 +19,8 @@ namespace Snake3D
+         {
+             Vector2 gui = new Vector2(screenBottomLeft.x, Screen.height - screenBottomLeft.y);
+             if (PauseRect().Contains(gui)) return true;
+-            if (mode == Mode.Online && EmoteRect().Contains(gui)) return true;
+-            if (mode == Mode.Online && emoteOpen && EmotePanelRect().Contains(gui)) return true;
++            if (mode == Mode.Online && !solo && EmoteRect().Contains(gui)) return true;
++            if (mode == Mode.Online && !solo && emoteOpen && EmotePanelRect().Contains(gui)) return true;
+             return false;
+         }
+ 
+@@ -63,7 +63,7 @@ namespace Snake3D
+                 GUI.color = Color.white;
+                 GUI.Label(r, b.Key, bs);
+             }
+-            if (state != State.Playing) return;
++            if (state != State.Playing || solo) return;
+ 
+             emoteCd -= Time.unscaledDeltaTime * (Event.current.type == EventType.Repaint ? 1 : 0);
+             if (GUI.Button(EmoteRect(), "SAY", new GUIStyle(sBtnSmall) { fontSize = F(24) })) { Sfx.I.Play("ui", 0.5f); emoteOpen = !emoteOpen; }
+diff --git a/Assets/Snake3D/Scripts/GameManager.Online.cs b/Assets/Snake3D/Scripts/GameManager.Online.cs
+index b42be07..3cf7509 100644
+--- a/Assets/Snake3D/Scripts/GameManager.Online.cs
++++ b/Assets/Snake3D/Scripts/GameManager.Online.cs
+@@ -100,10 +100,10 @@ namespace Snake3D
+                 mq.Subscribe(Base + "lobbies/+");
+                 mq.Subscribe(Base + "lb/+");
+                 lbDirty = true;
+-                if (inRoom) mq.Subscribe(RoomTopic(roomId) + "#");
++                if (inRoom && !solo) mq.Subscribe(RoomTopic(roomId) + "#");
+                 if (!string.IsNullOrEmpty(pendingJoin)) { string r = pendingJoin; pendingJoin = null; JoinRoom(r); }
+             }
+-            if (mq.state == Mqtt.St.Failed && inRoom)
++            if (mq.state == Mqtt.St.Failed && inRoom && !solo)
+             {
+                 LeaveRoom(false);
+                 Note("Connection lost");
+@@ -138,13 +138,14 @@ namespace Snake3D
+ 
+         void Send(NetMsg m)
+         {
++            if (solo) return;
+             m.f = myPid;
+             mq?.Publish(RoomTopic(roomId) + "e", JsonUtility.ToJson(m));
+         }
+ 
+         void Announce()
+         {
+-            if (!isHost || mq == null) return;
++            if (!isHost || mq == null || solo) return;
+             string st = matchOn ? "playing" : "open";
+             string json = "{\"room\":\"" + roomId + "\",\"name\":\"" + Esc(roomName) + "\",\"host\":\"" + Esc(Save.PlayerName) + "\",\"n\":" + members.Count + ",\"max\":" + MaxPlayers + ",\"st\":\"" + st + "\",\"v\":" + Proto + ",\"md\":" + roomMode + "}";
+             mq.Publish(Base + "lobbies/" + roomId, json, true);
+@@ -194,14 +195,14 @@ namespace Snake3D
+         void LeaveRoom(bool tell = true)
+         {
+             if (!inRoom) return;
+-            if (tell && mq != null && mq.Connected)
++            if (tell && !solo && mq != null && mq.Connected)
+             {
+                 if (isHost) { Send(new NetMsg { k = "close" }); mq.Publish(Base + "lobbies/" + roomId, "", true); }
+                 else Send(new NetMsg { k = "leave", p = myPid });
+                 mq.Unsubscribe(RoomTopic(roomId) + "#");
+             }
+             ClearMatchObjects();
+-            inRoom = false; isHost = false; matchOn = false; onlineMenuOpen = false;
++            inRoom = false; isHost = false; matchOn = false; onlineMenuOpen = false; solo = false;
+             members.Clear(); order.Clear();
+         }
+ 
+@@ -588,6 +589,7 @@ namespace Snake3D
+         void OnlineTick(float dt)
+         {
+             if (!matchOn) return;
++            if (solo && onlineMenuOpen) return; // a solo match pauses behind the menu
+             bool playing = state == State.Playing;
+             if (playing) { matchLeft -= dt; RunProgress(); }
+ 
+@@ -669,7 +671,7 @@ namespace Snake3D
+ 
+             // send my snake + my bots
+             sendT -= dt;
+-            if (playing && sendT <= 0f)
++            if (playing && !solo && sendT <= 0f)
+             {
+                 sendT = SendRate;
+                 seq++;
+@@ -871,16 +873,16 @@ namespace Snake3D
+             matchOn = false;
+             zoneOn = false;
+             if (zoneRing != null) { Destroy(zoneRing.gameObject); zoneRing = null; }
+-            newBest = Save.SubmitScore(Mode.Online, score);
++            newBest = solo ? Save.SubmitSolo(roomMode, score) : Save.SubmitScore(Mode.Online, score);
+             Save.Games = Save.Games + 1;
+             bool won = ranking.Count > 0 && ranking[0].p == myPid;
+             if (roomMode == 1 && members.TryGetValue(myPid, out var meT)) won = WinningTeam() == meT.team;
+-            Stats.Add(Stats.OnlineGames);
++            if (!solo) Stats.Add(Stats.OnlineGames);
+             if (roomMode == 4 && won) Stats.Add(Stats.DevourWins);
+-            if (won) Stats.Add(Stats.OnlineWins);
++            if (won && !solo) Stats.Add(Stats.OnlineWins);
+             AddPoints(roomMode == 4 ? score / 10 : score);
+-            ScoreForRanks(score);
+-            Run.score = score; Run.onlineFinished = true; Run.onlineWon = won;
++            if (!solo) ScoreForRanks(score);
++            Run.score = score; Run.onlineFinished = !solo; Run.onlineWon = won && !solo;
+             Ach.Evaluate();
+             Sfx.I.Play(won ? "best" : "tick", 0.7f);
+             foreach (var s in allSnakes) if (s != null) s.alive = false;
+@@ -892,7 +894,7 @@ namespace Snake3D
+         /// <summary>Between matches: the host refreshes the room every 4 s, players say they're still there.</summary>
+         void LobbyTick()
+         {
+-            if (!inRoom || matchOn || mq == null || !mq.Connected) return;
++            if (solo || !inRoom || matchOn || mq == null || !mq.Connected) return;
+             beatT -= Time.unscaledDeltaTime;
+             if (beatT > 0f) return;
+             beatT = 4f;
+@@ -1181,6 +1183,7 @@ namespace Snake3D
+                 var w = CamSnake();
+                 Label(R(0, VH * 0.34f, VW, 70), "OUT!", sBig);
+                 if (w != null && w != snake) Label(R(0, VH * 0.34f + 80, VW, 44), "Watching " + w.displayName, sText);
++                if (solo && !onlineMenuOpen && Btn(R(VW / 2 - 220, VH * 0.34f + 140, 440, 90), "SKIP TO RESULTS", sBtnSmall)) matchLeft = 0f;
+             }
+ 
+             DrawEmotes();
+@@ -1199,10 +1202,10 @@ namespace Snake3D
+             {
+                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), tDim);
+                 Label(R(0, VH * 0.3f, VW, 90), "MENU", sBig);
+-                Label(R(0, VH * 0.3f + 90, VW, 40), "The match keeps going", sSmall);
++                Label(R(0, VH * 0.3f + 90, VW, 40), solo ? "Game paused" : "The match keeps going", sSmall);
+                 float bw = 440, cx = VW / 2, y = VH * 0.3f + 170;
+                 if (Btn(R(cx - bw / 2, y, bw, 104), "CONTINUE")) onlineMenuOpen = false;
+-                if (Btn(R(cx - bw / 2, y + 130, bw, 104), "LEAVE MATCH")) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
++                if (Btn(R(cx - bw / 2, y + 130, bw, 104), solo ? "QUIT MATCH" : "LEAVE MATCH")) { if (solo) QuitSolo(); else { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); } }
+             }
+         }
+ 
+@@ -1241,7 +1244,13 @@ namespace Snake3D
+                 GUI.Label(R(px + pw - 180, y, 156, 84), roomMode == 4 ? SizeText(m.score / 100f) : m.score.ToString(), right);
+             }
+             float bw = 440, cx = VW / 2, by = top + 100 + n * 96;
+-            if (newBest) Label(R(0, by - 30, VW, 40), "New online best!", sSmall, Skins.H("FFE082"));
++            if (newBest) Label(R(0, by - 30, VW, 40), solo ? "New best!" : "New online best!", sSmall, Skins.H("FFE082"));
++            if (solo)
++            {
++                if (Btn(R(cx - bw / 2, by + 30, bw, 104), "PLAY AGAIN")) StartSolo();
++                if (Btn(R(cx - bw / 2, by + 160, bw, 96), "MENU")) QuitSolo();
++                return;
++            }
+             if (inRoom && Btn(R(cx - bw / 2, by + 30, bw, 104), isHost ? "BACK TO ROOM" : "PLAY AGAIN")) BackToRoom();
+             if (Btn(R(cx - bw / 2, by + 160, bw, 96), "LEAVE")) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
+         }
+diff --git a/Assets/Snake3D/Scripts/GameManager.Solo.cs b/Assets/Snake3D/Scripts/GameManager.Solo.cs
+new file mode 100644
+index 0000000..edb8f9b
+--- /dev/null
++++ b/Assets/Snake3D/Scripts/GameManager.Solo.cs
+@@ -0,0 +1,75 @@
++using UnityEngine;
++
++namespace Snake3D
++{
++    /// <summary>
++    /// Classic with computer snakes. A solo match is an offline room: you are the host, the computer snakes are the
++    /// room's bots, and everything else (food, orbs, respawn, +50, the clock, the ranking) is the online match code.
++    /// Nothing is sent to the network and nothing counts toward the online records.
++    /// </summary>
++    public partial class GameManager
++    {
++        bool solo;
++        static readonly int[] SoloModes = { 0, 2, 3 }; // free-for-all, king of the hill, last snake standing
++
++        void OpenSoloSetup() { state = State.SoloSetup; }
++
++        /// <summary>0 computer snakes is the plain Classic game; otherwise start a 3-minute match in the chosen mode.</summary>
++        void StartSolo()
++        {
++            int bots = Save.SoloBots;
++            if (solo || inRoom) LeaveRoom(false);
++            if (bots <= 0) { StartGame(Mode.Classic); return; }
++            if (string.IsNullOrEmpty(myPid)) MakePid();
++            solo = true; isHost = true; inRoom = true; matchOn = false;
++            roomId = "solo" + myPid; hostPid = myPid; roomName = "Solo";
++            roomMode = SoloModes[Save.SoloMode];
++            members.Clear(); order.Clear(); botCount = 0;
++            var me = AddMember(myPid, Save.PlayerName, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), false);
++            me.ht = Cosmetic.Equipped(CosKind.Hat); me.gl = Cosmetic.Equipped(CosKind.Glasses); me.tr = Cosmetic.Equipped(CosKind.Trail);
++            for (int i = 0; i < bots; i++) AddBot();
++            HostStart();
++            if (!matchOn) { LeaveRoom(false); state = State.SoloSetup; }
++        }
++
++        void QuitSolo()
++        {
++            LeaveRoom(false);
++            StartAttract();
++        }
++
++        void DrawSoloSetup()
++        {
++            float cx = VW / 2, bw = 520;
++            Label(R(0, 60, VW, 90), "CLASSIC", sBig);
++            Label(R(0, 150, VW, 40), "Play alone or against computer snakes", sSmall);
++
++            Label(R(0, 225, VW, 44), "Computer snakes", sMid);
++            float rw = bw + 140, w4 = (rw - 30) / 4f, x0 = cx - rw / 2;
++            for (int i = 0; i <= 3; i++)
++                if (Btn(R(x0 + i * (w4 + 10), 285, w4, 96), i.ToString(), Save.SoloBots == i ? sBtnSel : sBtn)) Save.SoloBots = i;
++
++            bool on = Save.SoloBots > 0;
++            Label(R(0, 415, VW, 44), "Game mode", sMid, on ? Color.white : Skins.H("9AA39A"));
++            for (int m = 0; m < SoloModes.Length; m++)
++            {
++                GUIStyle st = !on ? sBtnOff : Save.SoloMode == m ? sBtnSel : sBtn;
++                if (Btn(R(cx - bw / 2, 475 + m * 108, bw, 94), ModeNames[SoloModes[m]], st) && on) Save.SoloMode = m;
++            }
++
++            var info = new GUIStyle(sSmall) { fontSize = F(22), wordWrap = true };
++            float iy = 475 + 3 * 108 + 6;
++            if (!on)
++                Label(R(40, iy, VW - 80, 80), "No computer snakes: the classic single-player game", info);
++            else
++            {
++                int gm = SoloModes[Save.SoloMode];
++                Label(R(40, iy, VW - 80, 36), ModeInfo[gm], info);
++                Label(R(40, iy + 38, VW - 80, 36), gm == 3 ? "3 minutes · +50 when a snake crashes into you" : "3 minutes · back in 3 s after a crash · +50 when a snake crashes into you", info);
++            }
++
++            if (Btn(R(cx - bw / 2, iy + 92, bw, 104), "START", sBtnSel)) { Sfx.I.Play("ui", 0.5f); StartSolo(); }
++            if (Btn(R(cx - 160, VH - 150, 320, 96), "BACK")) state = State.Title;
++        }
++    }
++}
+diff --git a/Assets/Snake3D/Scripts/GameManager.cs b/Assets/Snake3D/Scripts/GameManager.cs
+index f3572ad..d30fdf6 100644
+--- a/Assets/Snake3D/Scripts/GameManager.cs
++++ b/Assets/Snake3D/Scripts/GameManager.cs
+@@ -8,7 +8,7 @@ namespace Snake3D
+     {
+         public static GameManager Instance;
+ 
+-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks }
++        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup }
+         State state;
+         Mode mode;
+ 
+@@ -121,6 +121,7 @@ namespace Snake3D
+         void OnApplicationPause(bool paused)
+         {
+             if (paused && mode != Mode.Online && (state == State.Playing || state == State.Ready)) state = State.Paused;
++            else if (paused && solo && mode == Mode.Online && (state == State.Playing || state == State.Ready)) onlineMenuOpen = true;
+         }
+ 
+         // ---------------- flow ----------------
+@@ -229,6 +230,7 @@ namespace Snake3D
+                 case State.Lobby:
+                 case State.Awards:
+                 case State.Ranks:
++                case State.SoloSetup:
+                     TickAttract(dt);
+                     break;
+ 
+@@ -555,11 +557,12 @@ namespace Snake3D
+                     if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
+                     break;
+                 case State.Paused: state = State.Playing; break;
+-                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: state = State.Title; break;
++                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.SoloSetup: state = State.Title; break;
+                 case State.OnlineMenu: state = State.Title; break;
+                 case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
+                 case State.Over:
+-                    if (mode == Mode.Online) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
++                    if (mode == Mode.Online && solo) QuitSolo();
++                    else if (mode == Mode.Online) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
+                     else StartAttract();
+                     break;
+                 case State.Title: Application.Quit(); break;
+@@ -662,7 +665,7 @@ namespace Snake3D
+                 cam.nearClipPlane = 0.3f;
+             }
+             Vector3 target, look;
+-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
++            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+ 
+             if (orbit)
+             {
+@@ -831,6 +834,7 @@ namespace Snake3D
+                 case State.Over: if (mode == Mode.Online) DrawOnlineOver(); else if (mode == Mode.Devour) DrawDevourOver(); else DrawOver(); break;
+                 case State.OnlineMenu: DrawOnlineMenu(); break;
+                 case State.Lobby: DrawLobby(); break;
++                case State.SoloSetup: DrawSoloSetup(); break;
+             }
+             DrawJoystickHud();
+             DrawPopups();
+@@ -859,7 +863,7 @@ namespace Snake3D
+             float w3 = (660 - 20) / 3f, x3 = cx - 330;
+             var mid = new GUIStyle(sBtn) { fontSize = F(30) };
+             var midSel = new GUIStyle(sBtnSel) { fontSize = F(30) };
+-            if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) StartGame(Mode.Classic);
++            if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) OpenSoloSetup();
+             if (Btn(R(x3 + w3 + 10, y, w3, bh), "DEVOUR", midSel)) StartDevourSolo();
+             if (Btn(R(x3 + 2 * (w3 + 10), y, w3, bh), "RELAX", mid)) StartDevourSolo(true);
+             Label(R(cx - bw / 2 - 90, y + bh + 2, bw + 180, 36), "Devour: eat smaller things  ·  Relax: no timer", new GUIStyle(sSmall) { fontSize = F(21), wordWrap = false });
+@@ -1062,7 +1066,7 @@ namespace Snake3D
+         void DrawSettings()
+         {
+             Label(R(0, 60, VW, 90), "SETTINGS", sBig);
+-            float bw = 520, cx = VW / 2, y = 180, bh = 86, gap = 100;
++            float bw = 520, cx = VW / 2, y = 180, bh = 80, gap = 91;
+             if (Btn(R(cx - bw / 2, y, bw, bh), "Sound: " + (Save.Sound ? "ON" : "OFF"), Save.Sound ? sBtn : sBtnOff)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
+             y += gap;
+             if (Btn(R(cx - bw / 2, y, bw, bh), "Music: " + (Save.Music ? "ON" : "OFF"), Save.Music ? sBtn : sBtnOff)) { Save.Music = !Save.Music; Sfx.I.ApplySettings(); }
+@@ -1077,6 +1081,8 @@ namespace Snake3D
+             y += gap;
+             if (Btn(R(cx - bw / 2, y, bw, bh), "Day & night: " + (Save.DayNight ? "ON" : "OFF"), Save.DayNight ? sBtn : sBtnOff)) { Save.DayNight = !Save.DayNight; ApplyDayNight(dayPhase); }
+             y += gap;
++            if (Btn(R(cx - bw / 2, y, bw, bh), "Devour computers: " + Save.DevBots)) Save.DevBots = (Save.DevBots + 1) % 4;
++            y += gap;
+             Label(R(40, y, VW - 80, 110),
+                 (Save.Joystick ? "Joystick: drag anywhere, the snake goes that way" : "Swipe: drag left/right to steer · quick swipe = 90° turn") + "\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);
+             if (Btn(R(VW / 2 - 160, VH - 170, 320, 100), "BACK")) state = State.Title;
+diff --git a/changelog.json b/changelog.json
+index 72dbabc..a50731b 100644
+--- a/changelog.json
++++ b/changelog.json
+@@ -1,4 +1,14 @@
+ [
++  {
++    "version": "2.3.0",
++    "date": "2026-12-11",
++    "changes": [
++      "Classic now opens a setup screen: pick 0 to 3 computer snakes and a mode - Free-for-all, King of the Hill or Last Snake Standing. With 0 it is the usual Classic game.",
++      "Single-player matches use the same rules as the online rooms: 3-minute timer, crashed snakes come back after 3 seconds (not in Last Snake Standing), crashed bodies turn into orbs, +50 when a snake crashes into you, and a ranking screen at the end.",
++      "Solo matches can be paused, and they keep their own best scores - they don't count toward your online records.",
++      "Devour: new setting (Settings > Devour computers) for how many computer snakes share the garden, 0 to 3. A Devour win needs at least one computer snake to beat."
++    ]
++  },
+   {
+     "version": "2.2.1",
+     "date": "2026-11-30",
+@@ -289,4 +299,4 @@
+       "Golden apples, combos up to x5, a dash, and 7 skins to unlock."
+     ]
+   }
+-]
+\ No newline at end of file
++]
+diff --git a/version.txt b/version.txt
+index c043eea..cc6612c 100644
+--- a/version.txt
++++ b/version.txt
+@@ -1 +1 @@
+-2.2.1
++2.3.0
+\ No newline at end of file
+-- 
+2.43.0
+
