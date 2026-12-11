@@ -8,7 +8,7 @@ namespace Snake3D
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup }
         State state;
         Mode mode;
 
@@ -121,6 +121,7 @@ namespace Snake3D
         void OnApplicationPause(bool paused)
         {
             if (paused && mode != Mode.Online && (state == State.Playing || state == State.Ready)) state = State.Paused;
+            else if (paused && solo && mode == Mode.Online && (state == State.Playing || state == State.Ready)) onlineMenuOpen = true;
         }
 
         // ---------------- flow ----------------
@@ -229,6 +230,7 @@ namespace Snake3D
                 case State.Lobby:
                 case State.Awards:
                 case State.Ranks:
+                case State.SoloSetup:
                     TickAttract(dt);
                     break;
 
@@ -555,11 +557,12 @@ namespace Snake3D
                     if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
                     break;
                 case State.Paused: state = State.Playing; break;
-                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: state = State.Title; break;
+                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.SoloSetup: state = State.Title; break;
                 case State.OnlineMenu: state = State.Title; break;
                 case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
                 case State.Over:
-                    if (mode == Mode.Online) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
+                    if (mode == Mode.Online && solo) QuitSolo();
+                    else if (mode == Mode.Online) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
                     else StartAttract();
                     break;
                 case State.Title: Application.Quit(); break;
@@ -662,7 +665,7 @@ namespace Snake3D
                 cam.nearClipPlane = 0.3f;
             }
             Vector3 target, look;
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
@@ -831,6 +834,7 @@ namespace Snake3D
                 case State.Over: if (mode == Mode.Online) DrawOnlineOver(); else if (mode == Mode.Devour) DrawDevourOver(); else DrawOver(); break;
                 case State.OnlineMenu: DrawOnlineMenu(); break;
                 case State.Lobby: DrawLobby(); break;
+                case State.SoloSetup: DrawSoloSetup(); break;
             }
             DrawJoystickHud();
             DrawPopups();
@@ -859,7 +863,7 @@ namespace Snake3D
             float w3 = (660 - 20) / 3f, x3 = cx - 330;
             var mid = new GUIStyle(sBtn) { fontSize = F(30) };
             var midSel = new GUIStyle(sBtnSel) { fontSize = F(30) };
-            if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) StartGame(Mode.Classic);
+            if (Btn(R(x3, y, w3, bh), "CLASSIC", mid)) OpenSoloSetup();
             if (Btn(R(x3 + w3 + 10, y, w3, bh), "DEVOUR", midSel)) StartDevourSolo();
             if (Btn(R(x3 + 2 * (w3 + 10), y, w3, bh), "RELAX", mid)) StartDevourSolo(true);
             Label(R(cx - bw / 2 - 90, y + bh + 2, bw + 180, 36), "Devour: eat smaller things  ·  Relax: no timer", new GUIStyle(sSmall) { fontSize = F(21), wordWrap = false });
@@ -1062,7 +1066,7 @@ namespace Snake3D
         void DrawSettings()
         {
             Label(R(0, 60, VW, 90), "SETTINGS", sBig);
-            float bw = 520, cx = VW / 2, y = 180, bh = 86, gap = 100;
+            float bw = 520, cx = VW / 2, y = 180, bh = 80, gap = 91;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Sound: " + (Save.Sound ? "ON" : "OFF"), Save.Sound ? sBtn : sBtnOff)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Music: " + (Save.Music ? "ON" : "OFF"), Save.Music ? sBtn : sBtnOff)) { Save.Music = !Save.Music; Sfx.I.ApplySettings(); }
@@ -1076,6 +1080,8 @@ namespace Snake3D
             if (Btn(R(cx - bw / 2, y, bw, bh), "Shadows: " + (Save.Shadows ? "ON" : "OFF"), Save.Shadows ? sBtn : sBtnOff)) { Save.Shadows = !Save.Shadows; ApplyShadows(); }
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Day & night: " + (Save.DayNight ? "ON" : "OFF"), Save.DayNight ? sBtn : sBtnOff)) { Save.DayNight = !Save.DayNight; ApplyDayNight(dayPhase); }
+            y += gap;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Devour computers: " + Save.DevBots)) Save.DevBots = (Save.DevBots + 1) % 4;
             y += gap;
             Label(R(40, y, VW - 80, 110),
                 (Save.Joystick ? "Joystick: drag anywhere, the snake goes that way" : "Swipe: drag left/right to steer · quick swipe = 90° turn") + "\nGames played " + Save.Games + "  ·  Apples eaten " + Save.TotalApples, sSmall);

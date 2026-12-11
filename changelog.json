@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.3.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Classic now opens a setup screen: pick 0 to 3 computer snakes and a mode - Free-for-all, King of the Hill or Last Snake Standing. With 0 it is the usual Classic game.",
+      "Single-player matches use the same rules as the online rooms: 3-minute timer, crashed snakes come back after 3 seconds (not in Last Snake Standing), crashed bodies turn into orbs, +50 when a snake crashes into you, and a ranking screen at the end.",
+      "Solo matches can be paused, and they keep their own best scores - they don't count toward your online records.",
+      "Devour: new setting (Settings > Devour computers) for how many computer snakes share the garden, 0 to 3. A Devour win needs at least one computer snake to beat."
+    ]
+  },
+  {
     "version": "2.2.1",
     "date": "2026-11-30",
     "changes": [

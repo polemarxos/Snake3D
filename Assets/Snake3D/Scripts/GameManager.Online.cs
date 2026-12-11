@@ -100,10 +100,10 @@ namespace Snake3D
                 mq.Subscribe(Base + "lobbies/+");
                 mq.Subscribe(Base + "lb/+");
                 lbDirty = true;
-                if (inRoom) mq.Subscribe(RoomTopic(roomId) + "#");
+                if (inRoom && !solo) mq.Subscribe(RoomTopic(roomId) + "#");
                 if (!string.IsNullOrEmpty(pendingJoin)) { string r = pendingJoin; pendingJoin = null; JoinRoom(r); }
             }
-            if (mq.state == Mqtt.St.Failed && inRoom)
+            if (mq.state == Mqtt.St.Failed && inRoom && !solo)
             {
                 LeaveRoom(false);
                 Note("Connection lost");
@@ -138,13 +138,14 @@ namespace Snake3D
 
         void Send(NetMsg m)
         {
+            if (solo) return;
             m.f = myPid;
             mq?.Publish(RoomTopic(roomId) + "e", JsonUtility.ToJson(m));
         }
 
         void Announce()
         {
-            if (!isHost || mq == null) return;
+            if (!isHost || mq == null || solo) return;
             string st = matchOn ? "playing" : "open";
             string json = "{\"room\":\"" + roomId + "\",\"name\":\"" + Esc(roomName) + "\",\"host\":\"" + Esc(Save.PlayerName) + "\",\"n\":" + members.Count + ",\"max\":" + MaxPlayers + ",\"st\":\"" + st + "\",\"v\":" + Proto + ",\"md\":" + roomMode + "}";
             mq.Publish(Base + "lobbies/" + roomId, json, true);
@@ -194,14 +195,14 @@ namespace Snake3D
         void LeaveRoom(bool tell = true)
         {
             if (!inRoom) return;
-            if (tell && mq != null && mq.Connected)
+            if (tell && !solo && mq != null && mq.Connected)
             {
                 if (isHost) { Send(new NetMsg { k = "close" }); mq.Publish(Base + "lobbies/" + roomId, "", true); }
                 else Send(new NetMsg { k = "leave", p = myPid });
                 mq.Unsubscribe(RoomTopic(roomId) + "#");
             }
             ClearMatchObjects();
-            inRoom = false; isHost = false; matchOn = false; onlineMenuOpen = false;
+            inRoom = false; isHost = false; matchOn = false; onlineMenuOpen = false; solo = false;
             members.Clear(); order.Clear();
         }
 
@@ -588,6 +589,7 @@ namespace Snake3D
         void OnlineTick(float dt)
         {
             if (!matchOn) return;
+            if (solo && onlineMenuOpen) return; // a solo match pauses behind the menu
             bool playing = state == State.Playing;
             if (playing) { matchLeft -= dt; RunProgress(); }
 
@@ -669,7 +671,7 @@ namespace Snake3D
 
             // send my snake + my bots
             sendT -= dt;
-            if (playing && sendT <= 0f)
+            if (playing && !solo && sendT <= 0f)
             {
                 sendT = SendRate;
                 seq++;
@@ -871,16 +873,16 @@ namespace Snake3D
             matchOn = false;
             zoneOn = false;
             if (zoneRing != null) { Destroy(zoneRing.gameObject); zoneRing = null; }
-            newBest = Save.SubmitScore(Mode.Online, score);
+            newBest = solo ? Save.SubmitSolo(roomMode, score) : Save.SubmitScore(Mode.Online, score);
             Save.Games = Save.Games + 1;
             bool won = ranking.Count > 0 && ranking[0].p == myPid;
             if (roomMode == 1 && members.TryGetValue(myPid, out var meT)) won = WinningTeam() == meT.team;
-            Stats.Add(Stats.OnlineGames);
+            if (!solo) Stats.Add(Stats.OnlineGames);
             if (roomMode == 4 && won) Stats.Add(Stats.DevourWins);
-            if (won) Stats.Add(Stats.OnlineWins);
+            if (won && !solo) Stats.Add(Stats.OnlineWins);
             AddPoints(roomMode == 4 ? score / 10 : score);
-            ScoreForRanks(score);
-            Run.score = score; Run.onlineFinished = true; Run.onlineWon = won;
+            if (!solo) ScoreForRanks(score);
+            Run.score = score; Run.onlineFinished = !solo; Run.onlineWon = won && !solo;
             Ach.Evaluate();
             Sfx.I.Play(won ? "best" : "tick", 0.7f);
             foreach (var s in allSnakes) if (s != null) s.alive = false;
@@ -892,7 +894,7 @@ namespace Snake3D
         /// <summary>Between matches: the host refreshes the room every 4 s, players say they're still there.</summary>
         void LobbyTick()
         {
-            if (!inRoom || matchOn || mq == null || !mq.Connected) return;
+            if (solo || !inRoom || matchOn || mq == null || !mq.Connected) return;
             beatT -= Time.unscaledDeltaTime;
             if (beatT > 0f) return;
             beatT = 4f;
@@ -1181,6 +1183,7 @@ namespace Snake3D
                 var w = CamSnake();
                 Label(R(0, VH * 0.34f, VW, 70), "OUT!", sBig);
                 if (w != null && w != snake) Label(R(0, VH * 0.34f + 80, VW, 44), "Watching " + w.displayName, sText);
+                if (solo && !onlineMenuOpen && Btn(R(VW / 2 - 220, VH * 0.34f + 140, 440, 90), "SKIP TO RESULTS", sBtnSmall)) matchLeft = 0f;
             }
 
             DrawEmotes();
@@ -1199,10 +1202,10 @@ namespace Snake3D
             {
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), tDim);
                 Label(R(0, VH * 0.3f, VW, 90), "MENU", sBig);
-                Label(R(0, VH * 0.3f + 90, VW, 40), "The match keeps going", sSmall);
+                Label(R(0, VH * 0.3f + 90, VW, 40), solo ? "Game paused" : "The match keeps going", sSmall);
                 float bw = 440, cx = VW / 2, y = VH * 0.3f + 170;
                 if (Btn(R(cx - bw / 2, y, bw, 104), "CONTINUE")) onlineMenuOpen = false;
-                if (Btn(R(cx - bw / 2, y + 130, bw, 104), "LEAVE MATCH")) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
+                if (Btn(R(cx - bw / 2, y + 130, bw, 104), solo ? "QUIT MATCH" : "LEAVE MATCH")) { if (solo) QuitSolo(); else { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); } }
             }
         }
 
@@ -1241,7 +1244,13 @@ namespace Snake3D
                 GUI.Label(R(px + pw - 180, y, 156, 84), roomMode == 4 ? SizeText(m.score / 100f) : m.score.ToString(), right);
             }
             float bw = 440, cx = VW / 2, by = top + 100 + n * 96;
-            if (newBest) Label(R(0, by - 30, VW, 40), "New online best!", sSmall, Skins.H("FFE082"));
+            if (newBest) Label(R(0, by - 30, VW, 40), solo ? "New best!" : "New online best!", sSmall, Skins.H("FFE082"));
+            if (solo)
+            {
+                if (Btn(R(cx - bw / 2, by + 30, bw, 104), "PLAY AGAIN")) StartSolo();
+                if (Btn(R(cx - bw / 2, by + 160, bw, 96), "MENU")) QuitSolo();
+                return;
+            }
             if (inRoom && Btn(R(cx - bw / 2, by + 30, bw, 104), isHost ? "BACK TO ROOM" : "PLAY AGAIN")) BackToRoom();
             if (Btn(R(cx - bw / 2, by + 160, bw, 96), "LEAVE")) { LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); }
         }

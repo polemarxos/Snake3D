@@ -19,8 +19,8 @@ namespace Snake3D
         {
             Vector2 gui = new Vector2(screenBottomLeft.x, Screen.height - screenBottomLeft.y);
             if (PauseRect().Contains(gui)) return true;
-            if (mode == Mode.Online && EmoteRect().Contains(gui)) return true;
-            if (mode == Mode.Online && emoteOpen && EmotePanelRect().Contains(gui)) return true;
+            if (mode == Mode.Online && !solo && EmoteRect().Contains(gui)) return true;
+            if (mode == Mode.Online && !solo && emoteOpen && EmotePanelRect().Contains(gui)) return true;
             return false;
         }
 
@@ -63,7 +63,7 @@ namespace Snake3D
                 GUI.color = Color.white;
                 GUI.Label(r, b.Key, bs);
             }
-            if (state != State.Playing) return;
+            if (state != State.Playing || solo) return;
 
             emoteCd -= Time.unscaledDeltaTime * (Event.current.type == EventType.Repaint ? 1 : 0);
             if (GUI.Button(EmoteRect(), "SAY", new GUIStyle(sBtnSmall) { fontSize = F(24) })) { Sfx.I.Play("ui", 0.5f); emoteOpen = !emoteOpen; }

@@ -43,6 +43,19 @@ namespace Snake3D
         public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
         public static int DevZoom { get => Mathf.Clamp(PlayerPrefs.GetInt("devzoom", 0), 0, 2); set { PlayerPrefs.SetInt("devzoom", value); PlayerPrefs.Save(); } }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
+        /// <summary>Devour: how many computer snakes share the garden (0-3).</summary>
+        public static int DevBots { get => Mathf.Clamp(PlayerPrefs.GetInt("devbots", 3), 0, 3); set { PlayerPrefs.SetInt("devbots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
+        /// <summary>Classic setup: computer snakes (0 = the plain Classic game) and the match mode (0 free-for-all, 1 king of the hill, 2 last snake standing).</summary>
+        public static int SoloBots { get => Mathf.Clamp(PlayerPrefs.GetInt("solobots", 0), 0, 3); set { PlayerPrefs.SetInt("solobots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
+        public static int SoloMode { get => Mathf.Clamp(PlayerPrefs.GetInt("solomode", 0), 0, 2); set { PlayerPrefs.SetInt("solomode", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); } }
+        public static int SoloBest(int gm) => PlayerPrefs.GetInt("sbest_" + gm, 0);
+        public static bool SubmitSolo(int gm, int s)
+        {
+            if (s <= SoloBest(gm)) return false;
+            PlayerPrefs.SetInt("sbest_" + gm, s);
+            PlayerPrefs.Save();
+            return true;
+        }
         public static bool Joystick { get => B("joystick", true); set => SB("joystick", value); }
         public static bool DayNight { get => B("daynight", true); set => SB("daynight", value); }
         public static string PlayerName

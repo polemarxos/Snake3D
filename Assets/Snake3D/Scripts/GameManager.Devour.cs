@@ -948,9 +948,10 @@ namespace Snake3D
             if (snake != null) Destroy(snake.gameObject);
             snake = MakeDevSnake("me", Save.PlayerName, Skins.Current, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), new Vector2(0, -0.8f), 0f);
             snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
-            for (int i = 0; i < 3; i++)
+            int nBots = Save.DevBots;
+            for (int i = 0; i < nBots; i++)
             {
-                float a = i * 2.09f + 0.6f;
+                float a = i * (Mathf.PI * 2f / nBots) + 0.6f;
                 var b = MakeDevSnake("bot" + i, BotNames[Random.Range(0, BotNames.Length)], Skins.All[Random.Range(1, Skins.All.Length)], 0, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 3f, a + Mathf.PI * 0.5f);
                 b.isBot = true;
                 if (Random.value < 0.6f) b.Dress(Random.Range(1, 21), Random.value < 0.4f ? Random.Range(1, 21) : 0, 0);
@@ -1119,7 +1120,7 @@ namespace Snake3D
             newBest = Save.SubmitScore(Mode.Devour, score);
             Save.Games = Save.Games + 1;
             AddPoints(score / 10);
-            bool won = devRanking.Count > 0 && devRanking[0].Key.EndsWith("(you)");
+            bool won = soloSnakes.Count > 1 && devRanking.Count > 0 && devRanking[0].Key.EndsWith("(you)"); // a win needs someone to beat
             if (won) Stats.Add(Stats.DevourWins);
             Ach.Evaluate();
             Sfx.I.Play(won ? "best" : "tick", 0.7f);
@@ -1585,7 +1586,7 @@ namespace Snake3D
         {
             float pw = Mathf.Min(620, VW - 60), px = (VW - pw) / 2, top = VH * 0.16f;
             int place = devRanking == null ? 1 : devRanking.FindIndex(k => k.Key.EndsWith("(you)")) + 1;
-            Label(R(0, top - 120, VW, 100), place == 1 ? "BIGGEST SNAKE!" : place == 2 ? "2ND BIGGEST" : place == 3 ? "3RD BIGGEST" : place + "TH BIGGEST", new GUIStyle(sBig) { fontSize = F(64) }, place == 1 ? Skins.H("FFE082") : Color.white);
+            Label(R(0, top - 120, VW, 100), devRanking != null && devRanking.Count == 1 ? "YOUR SIZE" : place == 1 ? "BIGGEST SNAKE!" : place == 2 ? "2ND BIGGEST" : place == 3 ? "3RD BIGGEST" : place + "TH BIGGEST", new GUIStyle(sBig) { fontSize = F(64) }, place == 1 ? Skins.H("FFE082") : Color.white);
             int n = devRanking == null ? 0 : devRanking.Count;
             Panel(R(px, top, pw, 60 + n * 90));
             var dark = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(32), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
