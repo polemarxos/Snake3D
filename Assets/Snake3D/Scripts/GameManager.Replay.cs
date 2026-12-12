@@ -128,15 +128,18 @@ namespace Snake3D
             int i = 0;
             while (i < bestClip.Count - 2 && bestClip[i + 1].t <= at) i++;
             var s = bestClip[i];
-            replayFocus = s.focus;
-            replayHeading = s.heading;
+            var nx = bestClip[Mathf.Min(i + 1, bestClip.Count - 1)];
+            // blend between the two recorded frames so playback is smooth instead of stepping 15 times a second
+            float u = nx.t > s.t ? Mathf.Clamp01((at - s.t) / (nx.t - s.t)) : 0f;
+            replayFocus = Vector3.Lerp(s.focus, nx.focus, u);
+            replayHeading = Mathf.LerpAngle(s.heading * Mathf.Rad2Deg, nx.heading * Mathf.Rad2Deg, u) * Mathf.Deg2Rad;
             foreach (var a in actors.Values) a.SetVisible(false);
             foreach (var sh in s.snakes)
             {
                 if (!actors.TryGetValue(sh.key, out var a) || !sh.vis) continue;
                 a.SetVisible(true);
                 a.SetSegCount(sh.pts.Length - 1);
-                a.PoseAlong(new List<Vector3>(sh.pts));
+                a.PoseAlong(BlendPts(sh, nx, u));
                 a.Recolor(clock);
             }
             var used = new Dictionary<FoodKind, int>();
@@ -163,6 +166,25 @@ namespace Snake3D
             }
         }
 
+        /// <summary>The snake's points part-way to the next frame, matched from the head back (lengths can differ as it grows).</summary>
+        static List<Vector3> BlendPts(ShotSnake sh, Shot next, float u)
+        {
+            var list = new List<Vector3>(sh.pts);
+            ShotSnake o = null;
+            foreach (var n in next.snakes) if (n.key == sh.key) { o = n; break; }
+            if (o == null || !o.vis || u <= 0f) return list;
+            int la = sh.pts.Length, lb = o.pts.Length;
+            for (int k = 0; k < la; k++)
+            {
+                int ib = lb - 1 - k;
+                if (ib < 0) break;
+                // a big jump means a respawn: don't smear across it
+                if ((o.pts[ib] - sh.pts[la - 1 - k]).sqrMagnitude > 9f) return list;
+                list[la - 1 - k] = Vector3.Lerp(sh.pts[la - 1 - k], o.pts[ib], u);
+            }
+            return list;
+        }
+
         void TickReplay(float dt)
         {
             if (gifProgress >= 0f) return; // the GIF maker drives the clip itself
@@ -176,7 +198,7 @@ namespace Snake3D
         /// <summary>Replay camera: chases your snake from behind and above, swinging gently from side to side.</summary>
         Vector3 ReplayCamPos(float t)
         {
-            replayYaw = Mathf.LerpAngle(replayYaw, replayHeading * Mathf.Rad2Deg, 0.08f);
+            replayYaw = Mathf.LerpAngle(replayYaw, replayHeading * Mathf.Rad2Deg, 1f - Mathf.Exp(-3f * Mathf.Max(Time.unscaledDeltaTime, 0.016f)));
             return replayFocus + Quaternion.Euler(0, replayYaw + Mathf.Sin(t * 0.7f) * 30f, 0) * new Vector3(0, 5.2f, -7f);
         }
 

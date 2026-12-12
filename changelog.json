@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.8.1",
+    "date": "2026-12-12",
+    "changes": [
+      "Replays (and replay GIFs) now play smoothly: movement is blended between recorded frames instead of jumping, so it no longer looks laggy."
+    ]
+  },
+  {
     "version": "2.8.0",
     "date": "2026-12-12",
     "changes": [
