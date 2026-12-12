@@ -218,6 +218,12 @@ namespace Snake3D
             Ev(CosKind.Glasses, 22, "Snorkel Mask", "summer"),
             Ev(CosKind.Pet, 16, "Crab", "summer"),
             Ev(CosKind.Hat, 25, "Champion Crown", "weekly"),
+            Ev(CosKind.Hat, 26, "Heart Headband", "valentine"),
+            Ev(CosKind.Trail, 23, "Love Hearts", "valentine"),
+            Ev(CosKind.Pet, 17, "Teddy Bear", "valentine"),
+            Ev(CosKind.Hat, 27, "Easter Candle", "easter"),
+            Ev(CosKind.Trail, 24, "Red Eggs", "easter"),
+            Ev(CosKind.Pet, 18, "Lamb", "easter"),
         };
 
         public static List<Cosmetic> Of(CosKind k)

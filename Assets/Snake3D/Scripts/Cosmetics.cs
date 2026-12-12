@@ -34,6 +34,13 @@ namespace Snake3D
             }
         }
 
+        /// <summary>A chunky heart about 2r across, facing +z.</summary>
+        public static void Heart3D(MB mb, Matrix4x4 m, float r, Color c)
+        {
+            for (int s = -1; s <= 1; s += 2) Kit.Ico(mb, m * M(0.45f * r * s, 0.25f * r, 0, 0, 0, 0, 0.58f * r, 0.58f * r, 0.35f * r), 1, c, 0, 0.03f, 900 + s);
+            Kit.Cone(mb, m * M(0, 0.3f * r, 0, 180, 45, 0, 1, 1, 0.6f), 4, 0.82f * r, 0f, 1.15f * r, c, 0.03f, 903);
+        }
+
         public static void Star(MB mb, Matrix4x4 m, float r, Color c)
         {
             for (int i = 0; i < 5; i++)
@@ -227,6 +234,24 @@ namespace Snake3D
                     Kit.Cone(mb, M(0, 0.32f, -0.02f, -8), 12, 0.23f, 0.2f, 0.17f, H("D9B55A"), 0.08f, 252);
                     Kit.Cone(mb, M(0, 0.33f, -0.02f, -8), 12, 0.235f, 0.23f, 0.05f, H("E53935"), 0f, 253, false);
                     Kit.Ico(mb, M(0.2f, 0.38f, 0.1f, 0, 0, 0, 0.06f, 0.05f, 0.03f), 1, H("FFEB3B"), 0, 0.05f, 254);
+                    break;
+                case 26: // heart headband: a band with two hearts bobbing on springs
+                    Ring(mb, M(0, 0.3f, -0.02f, 90, 0, 0), 0.25f, 0.035f, 16, H("EC407A"));
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Cone(mb, M(0.15f * s, 0.36f, -0.02f, 0, 0, -18 * s), 4, 0.012f, 0.012f, 0.22f, H("BDBDBD"), 0, 260);
+                        Heart3D(mb, M(0.22f * s, 0.6f, -0.02f, 0, 0, -12 * s), 0.11f, s < 0 ? H("E53935") : H("F06292"));
+                    }
+                    break;
+                case 27: // Easter candle: white candle with a ribbon and a flame
+                    Kit.Cone(mb, M(0, 0.3f, -0.02f), 8, 0.06f, 0.055f, 0.55f, H("FFFDF5"), 0.02f, 290);
+                    Kit.Cone(mb, M(0, 0.42f, -0.02f), 8, 0.065f, 0.065f, 0.06f, H("FFD54F"), 0, 291, false);
+                    Kit.Box(mb, M(0.04f, 0.38f, 0.07f, 0, 0, 25), new Vector3(0.05f, 0.14f, 0.01f), H("E53935"));
+                    Kit.Box(mb, M(-0.04f, 0.38f, 0.07f, 0, 0, -25), new Vector3(0.05f, 0.14f, 0.01f), H("1E88E5"));
+                    Kit.Ico(mb, M(0, 0.3f, -0.02f, 0, 0, 0, 0.17f, 0.03f, 0.17f), 1, H("FFD54F"), 0, 0.03f, 292); // drip guard
+                    Kit.Cone(mb, M(0, 0.85f, -0.02f), 3, 0.006f, 0.006f, 0.04f, H("212121"), 0, 293);
+                    Kit.Ico(mb, M(0, 0.93f, -0.02f, 0, 0, 0, 0.045f, 0.08f, 0.045f), 1, H("FFB300"), 0, 0.05f, 294);
+                    Kit.Ico(mb, M(0, 0.91f, -0.02f, 0, 0, 0, 0.025f, 0.045f, 0.025f), 0, H("FFF59D"), 0, 0, 295);
                     break;
                 case 25: // champion crown: tall gold crown with a velvet cap and a big gem
                     Kit.Ico(mb, M(0, 0.4f, 0f, 0, 0, 0, 0.22f, 0.16f, 0.22f), 1, H("8E24AA"), 0.05f, 0.05f, 261);
@@ -590,6 +615,36 @@ namespace Snake3D
                     Kit.Ico(mb, M(0, 0.15f, -0.17f, 0, 0, 0, 0.05f, 0.05f, 0.05f), 0, Color.white, 0.1f, 0.03f, 6);
                     Kit.Ico(mb, M(0, 0.26f, 0.17f, 0, 0, 0, 0.015f, 0.012f, 0.01f), 0, H("F06292"), 0, 0, 7);
                     break;
+                case 17: // teddy bear hugging a heart
+                    Color tb = H("A1887F");
+                    Kit.Ico(mb, M(0, 0.14f, 0, 0, 0, 0, 0.13f, 0.14f, 0.12f), 1, tb, 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.32f, 0.02f, 0, 0, 0, 0.11f, 0.1f, 0.1f), 1, tb, 0.03f, 0.05f, 2);
+                    Kit.Ico(mb, M(0, 0.29f, 0.11f, 0, 0, 0, 0.05f, 0.04f, 0.03f), 1, H("D7CCC8"), 0, 0.03f, 3);
+                    Kit.Ico(mb, M(0, 0.31f, 0.14f, 0, 0, 0, 0.018f, 0.014f, 0.01f), 0, blk, 0, 0, 4);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Ico(mb, M(0.08f * s, 0.42f, 0.01f, 0, 0, 0, 0.04f, 0.04f, 0.025f), 1, H("8D6E63"), 0, 0.03f, 5);
+                        Kit.Ico(mb, M(0.04f * s, 0.35f, 0.1f, 0, 0, 0, 0.013f, 0.016f, 0.01f), 0, blk, 0, 0, 6);
+                        Kit.Ico(mb, M(0.07f * s, 0.04f, 0.05f, 0, 0, 0, 0.05f, 0.04f, 0.06f), 1, tb, 0, 0.04f, 7);
+                    }
+                    Heart3D(mb, M(0, 0.15f, 0.13f), 0.06f, H("E53935"));
+                    break;
+                case 18: // lamb
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float a = k * Mathf.PI * 2 / 7;
+                        Kit.Ico(mb, M(Mathf.Cos(a) * 0.08f, 0.17f + (k % 2) * 0.03f, Mathf.Sin(a) * 0.1f - 0.02f, 0, 0, 0, 0.08f, 0.08f, 0.08f), 1, H("FAFAFA"), 0.04f, 0.04f, 10 + k);
+                    }
+                    Kit.Ico(mb, M(0, 0.2f, 0, 0, 0, 0, 0.13f, 0.11f, 0.15f), 1, Color.white, 0.04f, 0.04f, 1);
+                    Kit.Ico(mb, M(0, 0.25f, 0.16f, 0, 0, 0, 0.065f, 0.075f, 0.075f), 1, H("4E342E"), 0.02f, 0.04f, 2);
+                    Kit.Ico(mb, M(0, 0.32f, 0.14f, 0, 0, 0, 0.06f, 0.04f, 0.05f), 1, H("FAFAFA"), 0.04f, 0.03f, 3);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Ico(mb, M(0.07f * s, 0.27f, 0.15f, 0, 0, -50 * s, 0.045f, 0.02f, 0.025f), 0, H("5D4037"), 0, 0, 4);
+                        Kit.Ico(mb, M(0.025f * s, 0.27f, 0.225f, 0, 0, 0, 0.013f, 0.013f, 0.01f), 0, Color.white, 0, 0, 5);
+                        for (int f = -1; f <= 1; f += 2) Kit.Cone(mb, M(0.06f * s, 0f, 0.06f * f), 5, 0.022f, 0.02f, 0.11f, H("4E342E"), 0, 6);
+                    }
+                    break;
                 case 16: // crab
                     Kit.Ico(mb, M(0, 0.1f, 0, 0, 0, 0, 0.17f, 0.08f, 0.12f), 1, H("E53935"), 0.03f, 0.05f, 1);
                     for (int s = -1; s <= 1; s += 2)
@@ -631,6 +686,14 @@ namespace Snake3D
                     Kit.Cone(mb, M(0, 0.17f, 0, 0, 0, 10), 5, 0.035f, 0.03f, 0.1f, H("33691E"));
                     for (int s = -1; s <= 1; s += 2) Kit.Cone(mb, M(0.08f * s, 0.05f, 0.21f, -90, 0, 0), 3, 0.045f, 0f, 0.02f, H("3E2723"));
                     Kit.Box(mb, M(0, -0.06f, 0.22f), new Vector3(0.14f, 0.03f, 0.02f), H("3E2723"));
+                    break;
+                case "valentine":
+                    Heart3D(mb, M(0, -0.05f, 0), 0.22f, H("E53935"));
+                    Heart3D(mb, M(0.05f, 0.02f, 0.06f), 0.08f, H("F8BBD0"));
+                    break;
+                case "easter":
+                    Kit.Ico(mb, M(0, 0, 0, 0, 0, 0, 0.17f, 0.23f, 0.17f), 1, H("C62828"), 0.02f, 0.04f, 1);
+                    Kit.Ico(mb, M(-0.06f, 0.09f, 0.11f, 0, 0, 0, 0.035f, 0.05f, 0.02f), 0, H("FFCDD2"), 0, 0, 2);
                     break;
                 case "spring":
                     Kit.Ico(mb, M(0, 0, 0, 0, 0, 0, 0.17f, 0.23f, 0.17f), 1, H("CE93D8"), 0.02f, 0.03f, 1);
@@ -675,6 +738,8 @@ namespace Snake3D
 
                 case 21: w.Puff(at + Random.insideUnitSphere * k * 0.2f, Random.value < 0.5f ? Skins.H("E53935") : Color.white, 0.1f * k, 0.2f * k, 1.2f, 0.3f); break;
                 case 22: w.Puff(at + Random.insideUnitSphere * k * 0.3f, Color.HSVToRGB(new[] { 0.08f, 0.55f, 0.85f, 0.15f }[Random.Range(0, 4)], 0.7f, 1f), 0.11f * k, 1.0f * k, 1.4f, 0.4f); break;
+                case 23: w.Puff(at + Random.insideUnitSphere * k * 0.25f, Random.value < 0.5f ? Skins.H("E53935") : Skins.H("F48FB1"), 0.12f * k, 1.3f * k, 1.3f, 0.6f); break;
+                case 24: w.Puff(at + Random.insideUnitSphere * k * 0.2f, Random.value < 0.75f ? Skins.H("C62828") : Skins.H("FFD54F"), 0.13f * k, -0.6f * k, 1.2f, 0.3f); break;
             }
         }
     }

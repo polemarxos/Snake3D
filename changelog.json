@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.9.0",
+    "date": "2026-12-13",
+    "changes": [
+      "New event: Valentine's Love (7–21 Feb). Collect Hearts for the Heart Headband, Love Hearts trail and Teddy Bear pet.",
+      "New event: Easter (Pascha), from two weeks before Orthodox Easter to a week after (the date moves each year). Collect Red Eggs for the Easter Candle, Red Eggs trail and Lamb pet."
+    ]
+  },
+  {
     "version": "2.8.2",
     "date": "2026-12-13",
     "changes": [

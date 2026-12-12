@@ -10,18 +10,29 @@ namespace Snake3D
         public int m0, d0, m1, d1;                // runs from m0/d0 to m1/d1 (may wrap over New Year)
         public int[] tiers = { 10, 25, 50 };
         public Color color;
+        public bool easter;                       // Orthodox Easter: two weeks before until a week after (date moves every year)
+
+        /// <summary>Orthodox Easter Sunday (Gregorian date) for a year.</summary>
+        public static DateTime OrthodoxEaster(int y)
+        {
+            int a = y % 4, b = y % 7, c = y % 19, d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+            int m = (d + e + 114) / 31, day = (d + e + 114) % 31 + 1;
+            return new DateTime(y, m, day).AddDays(13);
+        }
 
         public bool ActiveOn(DateTime t)
         {
+            if (easter) { var e = OrthodoxEaster(t.Year); return t.Date >= e.AddDays(-14) && t.Date <= e.AddDays(7); }
             int v = t.Month * 100 + t.Day, a = m0 * 100 + d0, b = m1 * 100 + d1;
             return a <= b ? v >= a && v <= b : v >= a || v <= b;
         }
 
         /// <summary>Year the current run started (so last year's tokens don't count).</summary>
-        public int SeasonYear(DateTime t) => (m0 > m1 && t.Month <= m1) ? t.Year - 1 : t.Year;
+        public int SeasonYear(DateTime t) => easter ? t.Year : (m0 > m1 && t.Month <= m1) ? t.Year - 1 : t.Year;
 
         public DateTime EndsOn(DateTime t)
         {
+            if (easter) return OrthodoxEaster(t.Year).AddDays(7).Date.AddHours(23.99);
             int y = SeasonYear(t) + (m0 > m1 ? 1 : 0);
             return new DateTime(y, m1, d1, 23, 59, 59);
         }
@@ -42,8 +53,11 @@ namespace Snake3D
 
     public static class SeasonEvents
     {
+        // order matters: when two overlap, the first one listed runs (Easter beats Spring Bloom)
         public static readonly SeasonEvent[] All =
         {
+            new SeasonEvent { id = "valentine", name = "Valentine's Love", token = "heart", tokens = "Hearts", m0 = 2, d0 = 7, m1 = 2, d1 = 21, color = Skins.H("F48FB1") },
+            new SeasonEvent { id = "easter", name = "Easter (Pascha)", token = "red egg", tokens = "Red eggs", easter = true, color = Skins.H("EF5350") },
             new SeasonEvent { id = "winter", name = "Winter Fest", token = "snowflake", tokens = "Snowflakes", m0 = 12, d0 = 1, m1 = 1, d1 = 10, color = Skins.H("81D4FA") },
             new SeasonEvent { id = "spooky", name = "Spooky Season", token = "pumpkin", tokens = "Pumpkins", m0 = 10, d0 = 15, m1 = 11, d1 = 5, color = Skins.H("FFA726") },
             new SeasonEvent { id = "spring", name = "Spring Bloom", token = "egg", tokens = "Eggs", m0 = 3, d0 = 20, m1 = 4, d1 = 25, color = Skins.H("CE93D8") },

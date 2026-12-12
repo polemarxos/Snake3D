@@ -28,7 +28,7 @@ namespace Snake3D
             if (e == null) return w;
             if (e.id == "winter" && Random.value < 0.6f) return Wx.Snow;
             if (e.id == "spooky" && Random.value < 0.5f) return Wx.Fireflies;
-            if (e.id == "spring" && Random.value < 0.5f) return Wx.Petals;
+            if ((e.id == "spring" || e.id == "valentine" || e.id == "easter") && Random.value < 0.5f) return Wx.Petals;
             return w;
         }
 
