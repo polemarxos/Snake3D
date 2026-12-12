@@ -8,7 +8,7 @@ namespace Snake3D
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup, Event, Shop }
         State state;
         Mode mode;
 
@@ -132,7 +132,7 @@ namespace Snake3D
             snake.transform.SetParent(transform, false);
             float h = Random.Range(0f, Mathf.PI * 2f);
             snake.Build(world, Skins.Current, Vector3.zero, h, length);
-            snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
+            snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail), Cosmetic.Equipped(CosKind.Pet));
             snake.ghost = false;
             aiSnake = ai;
             camYaw = h * Mathf.Rad2Deg;
@@ -143,7 +143,8 @@ namespace Snake3D
         {
             world.NewLayout(seed, index);
             var b = world.biome;
-            SetWeather(PickWeather(b));
+            SetWeather(EventWeather(PickWeather(b)));
+            EventReset();
             StoreBaseLight(b);
         }
 
@@ -230,6 +231,8 @@ namespace Snake3D
                 case State.Awards:
                 case State.Ranks:
                 case State.SoloSetup:
+                case State.Event:
+                case State.Shop:
                     TickAttract(dt);
                     break;
 
@@ -243,13 +246,14 @@ namespace Snake3D
 
                 case State.Playing:
                     playTime += dt;
-                    if (mode == Mode.Online) { OnlineTick(dt); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
+                    if (mode == Mode.Online) { OnlineTick(dt); EventTick(dt, snake); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
                     ReadControls(dt);
                     if (!snake.Step(dt)) { Die(); break; }
                     ShieldFeedback(snake, true);
                     MagnetPull(snake, dt);
                     CheckEating();
                     PowerSpawnTick(dt);
+                    EventTick(dt, snake);
                     TickBoss(dt);
                     if (world.butterflies.Count < (ButterflyDay ? 2 : 1) && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + (ButterflyDay ? Random.Range(5f, 9f) : Random.Range(16f, 26f)); }
                     if (combo > 1 && clock - lastEat > 3f) combo = 1;
@@ -286,6 +290,7 @@ namespace Snake3D
 
         void TickAttract(float dt)
         {
+            if (state == State.Shop) TickSpin(dt);
             if (snake.alive)
             {
                 AISteer();
@@ -552,7 +557,8 @@ namespace Snake3D
                     if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
                     break;
                 case State.Paused: state = State.Playing; break;
-                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.SoloSetup: state = State.Title; break;
+                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.SoloSetup: case State.Event: state = State.Title; break;
+                case State.Shop: if (spinT < 0f) state = State.Title; break;
                 case State.OnlineMenu: state = State.Title; break;
                 case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
                 case State.Over:
@@ -645,7 +651,7 @@ namespace Snake3D
             cam.farClipPlane = 420f * zs;
             cam.nearClipPlane = 0.3f;
             Vector3 target, look;
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.Event || state == State.Shop || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
@@ -815,6 +821,8 @@ namespace Snake3D
                 case State.OnlineMenu: DrawOnlineMenu(); break;
                 case State.Lobby: DrawLobby(); break;
                 case State.SoloSetup: DrawSoloSetup(); break;
+                case State.Event: DrawEventScreen(); break;
+                case State.Shop: DrawShop(); break;
             }
             DrawJoystickHud();
             DrawPopups();
@@ -838,6 +846,7 @@ namespace Snake3D
 
             string best = "Best  Classic <b>" + Save.Best(Mode.Classic) + "</b>  ·  Online <b>" + Save.Best(Mode.Online) + "</b>\nPoints <b>" + Stats.Get(Stats.Points).ToString("N0") + "</b>   ·   Awards <b>" + Ach.Count + "/" + Ach.All.Length + "</b>";
             Label(R(0, VH * 0.09f + 296, VW, 80), best, sSmall, Skins.H("FFFFFF"));
+            DrawEventBanner(Mathf.Min(VH * 0.09f + 384, VH - 830));
 
             float bw = 480, bh = 100, y = VH - 740;
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY", sBtnSel)) OpenSoloSetup();
@@ -850,19 +859,20 @@ namespace Snake3D
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY ONLINE", sBtnSel)) EnterOnline();
             Label(R(cx - bw / 2, y + bh + 2, bw, 36), "Up to 4 snakes · add bots", sSmall);
             y += bh + 66;
-            float w4 = (660 - 30) / 4f, x0 = cx - 330;
-            var tiny = new GUIStyle(sBtnSmall) { fontSize = F(21) };
+            float w4 = (680 - 32) / 5f, x0 = cx - 340;
+            var tiny = new GUIStyle(sBtnSmall) { fontSize = F(18) };
             if (Btn(R(x0, y, w4, 86), "WARDROBE", tiny)) { state = State.Skins; }
-            if (Btn(R(x0 + (w4 + 10), y, w4, 86), "AWARDS", tiny)) { state = State.Awards; awardsPage = 0; }
-            if (Btn(R(x0 + 2 * (w4 + 10), y, w4, 86), "RANKS", tiny)) { state = State.Ranks; EnsureNet(); }
-            if (Btn(R(x0 + 3 * (w4 + 10), y, w4, 86), "SETTINGS", tiny)) state = State.Settings;
+            if (Btn(R(x0 + (w4 + 8), y, w4, 86), FreeSpinReady ? "SHOP •" : "SHOP", FreeSpinReady ? new GUIStyle(sBtnSel) { fontSize = F(18) } : tiny)) state = State.Shop;
+            if (Btn(R(x0 + 2 * (w4 + 8), y, w4, 86), "AWARDS", tiny)) { state = State.Awards; awardsPage = 0; }
+            if (Btn(R(x0 + 3 * (w4 + 8), y, w4, 86), "RANKS", tiny)) { state = State.Ranks; EnsureNet(); }
+            if (Btn(R(x0 + 4 * (w4 + 8), y, w4, 86), "SETTINGS", tiny)) state = State.Settings;
             Label(R(0, y + 92, VW, 34), "Coins " + Save.Coins.ToString("N0"), new GUIStyle(sSmall) { fontSize = F(22) }, Skins.H("FFE082"));
         }
 
         void Panel(Rect r) => GUI.Box(r, GUIContent.none, sPanel);
 
         int wardTab, awardsPage;
-        static readonly string[] WardTabs = { "SKINS", "HATS", "GLASSES", "TRAILS" };
+        static readonly string[] WardTabs = { "SKINS", "HATS", "GLASSES", "TRAILS", "PETS" };
 
         void DrawWardrobe()
         {
@@ -870,9 +880,11 @@ namespace Snake3D
             float pw = Mathf.Min(680, VW - 30), px = (VW - pw) / 2;
             Label(R(0, 24, VW, 80), "WARDROBE", sBig);
             Label(R(0, 104, VW, 36), "Coins <b>" + Save.Coins.ToString("N0") + "</b>  ·  points " + Stats.Get(Stats.Points).ToString("N0") + "  ·  best " + Save.BestAny, sSmall, Skins.H("FFF59D"));
-            float tw = (pw - 30) / 4f;
-            for (int t = 0; t < 4; t++)
-                if (Btn(R(px + t * (tw + 10), 150, tw, 70), WardTabs[t], wardTab == t ? sBtnSel : sBtnSmall)) wardTab = t;
+            float tw = (pw - 32) / 5f;
+            var tabSt = new GUIStyle(sBtnSmall) { fontSize = F(20) };
+            var tabSel = new GUIStyle(sBtnSel) { fontSize = F(20) };
+            for (int t = 0; t < WardTabs.Length; t++)
+                if (Btn(R(px + t * (tw + 8), 150, tw, 70), WardTabs[t], wardTab == t ? tabSel : tabSt)) wardTab = t;
 
             int count = wardTab == 0 ? Skins.All.Length : Cosmetic.Of((CosKind)(wardTab - 1)).Count;
             float rowS = 100f, tileW = (pw - 12) / 2f, tileH = 90;
@@ -927,12 +939,13 @@ namespace Snake3D
                     if (GUI.Button(r, GUIContent.none, on ? sBtnSel : c.Unlocked ? sBtn : sBtnOff))
                     {
                         bool equip = c.Unlocked;
-                        if (!c.Unlocked && TryBuy(kind + "" + c.index, c.Price, c.name)) { c.Buy(); equip = true; on = false; }
+                        if (!c.Unlocked && c.evt == null && TryBuy(kind + "" + c.index, c.Price, c.name)) { c.Buy(); equip = true; on = false; }
+                        else if (!c.Unlocked && c.evt != null) Note(c.name + ": " + c.Need + " - only during the event", 2.2f);
                         if (equip)
                         {
                             Sfx.I.Play("ui", 0.5f);
                             Cosmetic.Equip(kind, on ? 0 : c.index);
-                            snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail));
+                            snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail), Cosmetic.Equipped(CosKind.Pet));
                         }
                     }
                     // item picture on the left
@@ -943,11 +956,11 @@ namespace Snake3D
                     else { var tex = Icon(c); if (tex != null) GUI.DrawTexture(ir, tex, ScaleMode.ScaleToFit, true); }
                     GUI.color = Color.white;
                     Label(new Rect(r.x + 96 * ui, r.y + 4 * ui, r.width - 104 * ui, 40 * ui), c.name, name);
-                    if (c.Unlocked) Label(new Rect(r.x + 96 * ui, r.y + 48 * ui, r.width - 104 * ui, 36 * ui), on ? "Wearing · tap: off" : "Tap to wear", sub);
+                    if (c.Unlocked) Label(new Rect(r.x + 96 * ui, r.y + 48 * ui, r.width - 104 * ui, 36 * ui), on ? (kind == CosKind.Pet ? "With you · tap: off" : "Wearing · tap: off") : (kind == CosKind.Pet ? "Tap to bring along" : "Tap to wear"), sub);
                     else
                     {
                         Label(new Rect(r.x + 96 * ui, r.y + 40 * ui, r.width - 104 * ui, 26 * ui), c.Need, sub2);
-                        Label(new Rect(r.x + 96 * ui, r.y + 63 * ui, r.width - 104 * ui, 26 * ui), BuyText(kind + "" + c.index, c.Price), sub2, Skins.H("FFE082"));
+                        Label(new Rect(r.x + 96 * ui, r.y + 63 * ui, r.width - 104 * ui, 26 * ui), c.evt != null ? "Event only" : BuyText(kind + "" + c.index, c.Price), sub2, Skins.H("FFE082"));
                     }
                 }
             }
@@ -1032,7 +1045,7 @@ namespace Snake3D
             GUI.color = new Color(1, 1, 1, a);
             GUI.Box(r, GUIContent.none, sBtnSel);
             var st = new GUIStyle(sText) { fontSize = F(27), richText = true };
-            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : toast.StartsWith("<b>Daily") ? "DAILY CHALLENGE" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
+            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : toast.StartsWith("<b>Daily") ? "DAILY CHALLENGE" : toast.EndsWith(" reward") ? "EVENT REWARD" : toast.EndsWith("lucky wheel") ? "LUCKY WHEEL" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
             Label(new Rect(r.x + 10 * ui, r.y + 38 * ui, r.width - 20 * ui, 86 * ui), toast, st);
             GUI.color = Color.white;
         }
@@ -1063,6 +1076,7 @@ namespace Snake3D
         void DrawHud()
         {
             DrawPowers();
+            DrawEventHud();
             if (mode == Mode.Online) { DrawOnlineHud(); return; }
             Label(R(0, 34, VW, 100), score.ToString(), sBig);
             Label(R(0, 122, VW, 40), "BEST " + Mathf.Max(Save.Best(mode), score), sSmall, Skins.H("FFF59D"));

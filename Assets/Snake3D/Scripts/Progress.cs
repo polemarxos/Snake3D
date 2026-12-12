@@ -106,7 +106,7 @@ namespace Snake3D
         }
     }
 
-    public enum CosKind { Hat, Glasses, Trail }
+    public enum CosKind { Hat, Glasses, Trail, Pet }
 
     public class Cosmetic
     {
@@ -114,13 +114,15 @@ namespace Snake3D
         public readonly int index;      // 1-based within its kind (0 = none)
         public readonly string name, ach;
         public readonly int points;
+        public string evt;               // event-only reward (e.g. "winter"): can't be bought, only earned during that event
         public Cosmetic(CosKind k, int i, string n, int pts, string ach = null) { kind = k; index = i; name = n; points = pts; this.ach = ach; }
+        static Cosmetic Ev(CosKind k, int i, string n, string evt) => new Cosmetic(k, i, n, 0) { evt = evt };
 
-        public bool Unlocked => Owned || (ach != null ? Ach.Has(ach) : Stats.Get(Stats.Points) >= points);
+        public bool Unlocked => Owned || (evt == null && (ach != null ? Ach.Has(ach) : Stats.Get(Stats.Points) >= points));
         public bool Owned => PlayerPrefs.GetInt("own_" + kind + "_" + index, 0) == 1;
-        public int Price => (kind == CosKind.Hat ? 150 : kind == CosKind.Glasses ? 120 : 180) + index * (kind == CosKind.Trail ? 45 : 40);
+        public int Price => (kind == CosKind.Hat ? 150 : kind == CosKind.Glasses ? 120 : kind == CosKind.Pet ? 250 : 180) + index * (kind == CosKind.Trail ? 45 : kind == CosKind.Pet ? 60 : 40);
         public void Buy() { PlayerPrefs.SetInt("own_" + kind + "_" + index, 1); PlayerPrefs.Save(); }
-        public string Need => ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
+        public string Need => evt != null ? SeasonEvents.ById(evt).name + " reward" : ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
 
         public static readonly Cosmetic[] All =
         {
@@ -186,6 +188,33 @@ namespace Snake3D
             new Cosmetic(CosKind.Trail, 18, "Ink", 12000),
             new Cosmetic(CosKind.Trail, 19, "Lava", 16000),
             new Cosmetic(CosKind.Trail, 20, "Aurora", 25000),
+
+            new Cosmetic(CosKind.Pet, 1, "Chick", 300),
+            new Cosmetic(CosKind.Pet, 2, "Kitten", 1000),
+            new Cosmetic(CosKind.Pet, 3, "Puppy", 2000),
+            new Cosmetic(CosKind.Pet, 4, "Frog", 600),
+            new Cosmetic(CosKind.Pet, 5, "Fox", 3000),
+            new Cosmetic(CosKind.Pet, 6, "Bumblebee", 4000),
+            new Cosmetic(CosKind.Pet, 7, "Butterfly", 5000),
+            new Cosmetic(CosKind.Pet, 8, "Owl", 6000),
+            new Cosmetic(CosKind.Pet, 9, "Turtle", 800),
+            new Cosmetic(CosKind.Pet, 10, "Hamster", 1500),
+            new Cosmetic(CosKind.Pet, 11, "Robot", 10000),
+            new Cosmetic(CosKind.Pet, 12, "Baby Dragon", 20000),
+
+            // seasonal event rewards (only earned by collecting event tokens)
+            Ev(CosKind.Hat, 21, "Reindeer Antlers", "winter"),
+            Ev(CosKind.Trail, 21, "Candy Canes", "winter"),
+            Ev(CosKind.Pet, 13, "Penguin", "winter"),
+            Ev(CosKind.Hat, 22, "Witch Hat", "spooky"),
+            Ev(CosKind.Glasses, 21, "Skull Mask", "spooky"),
+            Ev(CosKind.Pet, 14, "Ghost", "spooky"),
+            Ev(CosKind.Hat, 23, "Eggshell Hat", "spring"),
+            Ev(CosKind.Trail, 22, "Butterflies", "spring"),
+            Ev(CosKind.Pet, 15, "Bunny", "spring"),
+            Ev(CosKind.Hat, 24, "Straw Hat", "summer"),
+            Ev(CosKind.Glasses, 22, "Snorkel Mask", "summer"),
+            Ev(CosKind.Pet, 16, "Crab", "summer"),
         };
 
         public static List<Cosmetic> Of(CosKind k)

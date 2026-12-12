@@ -193,6 +193,41 @@ namespace Snake3D
                     Color[] mane = { H("EF5350"), H("FFA726"), H("FFEE58"), H("66BB6A"), H("42A5F5"), H("AB47BC") };
                     for (int k = 0; k < 6; k++) Kit.Ico(mb, M(0, 0.4f - k * 0.02f, -0.02f - k * 0.08f, 0, 0, 0, 0.07f, 0.06f, 0.07f), 1, mane[k], 0.1f, 0.05f, 210 + k);
                     break;
+
+                case 21: // reindeer antlers
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Cone(mb, M(0.16f * s, 0.32f, -0.04f, -10, 0, -25 * s), 6, 0.035f, 0.025f, 0.34f, H("6D4C41"), 0.05f, 211);
+                        Kit.Cone(mb, M(0.24f * s, 0.5f, -0.04f, -10, 0, -70 * s), 5, 0.025f, 0.015f, 0.16f, H("6D4C41"), 0.05f, 212);
+                        Kit.Cone(mb, M(0.27f * s, 0.6f, -0.06f, -30, 0, -10 * s), 5, 0.022f, 0.012f, 0.14f, H("795548"), 0.05f, 213);
+                        Kit.Cone(mb, M(0.2f * s, 0.42f, -0.02f, 20, 0, 40 * s), 5, 0.02f, 0.01f, 0.12f, H("795548"), 0.05f, 214);
+                    }
+                    Kit.Ico(mb, M(0, 0.06f, 0.56f, 0, 0, 0, 0.07f, 0.07f, 0.07f), 1, H("E53935"), 0, 0.03f, 215); // red nose
+                    break;
+                case 22: // witch hat
+                    Kit.Cone(mb, M(0, 0.32f, -0.02f, -8), 14, 0.44f, 0.44f, 0.03f, H("212121"), 0.04f, 221);
+                    Kit.Cone(mb, M(0, 0.34f, -0.02f, -8), 10, 0.22f, 0.12f, 0.32f, H("2A1B3D"), 0.05f, 222);
+                    Kit.Cone(mb, M(0, 0.64f, -0.07f, -30), 8, 0.12f, 0f, 0.3f, H("2A1B3D"), 0.05f, 223);
+                    Kit.Cone(mb, M(0, 0.35f, -0.02f, -8), 10, 0.225f, 0.215f, 0.06f, H("7B1FA2"), 0f, 224, false);
+                    Kit.Box(mb, M(0, 0.38f, 0.2f, -8), new Vector3(0.09f, 0.07f, 0.02f), H("FFC107"));
+                    break;
+                case 23: // eggshell hat
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k * Mathf.PI * 2f / 8f;
+                        Kit.Cone(mb, M(Mathf.Cos(a) * 0.2f, 0.33f, Mathf.Sin(a) * 0.2f - 0.02f, 0, -a * Mathf.Rad2Deg, 0), 3, 0.09f, 0f, k % 2 == 0 ? 0.16f : 0.11f, H("FFFDE7"), 0.05f, 230 + k);
+                    }
+                    Kit.Ico(mb, M(0, 0.33f, -0.02f, 0, 0, 0, 0.24f, 0.08f, 0.24f), 1, H("FFF8E1"), 0, 0.04f, 239);
+                    Kit.Ico(mb, M(0, 0.44f, -0.02f, 0, 0, 0, 0.12f, 0.11f, 0.12f), 1, H("FFEB3B"), 0.05f, 0.05f, 240); // chick peeking out
+                    Kit.Cone(mb, M(0, 0.45f, 0.1f, 90, 0, 0), 4, 0.025f, 0f, 0.05f, H("FF9800"));
+                    for (int e = -1; e <= 1; e += 2) Kit.Ico(mb, M(0.045f * e, 0.48f, 0.1f, 0, 0, 0, 0.018f, 0.018f, 0.01f), 0, H("111111"), 0, 0, 241);
+                    break;
+                case 24: // straw hat
+                    Kit.Cone(mb, M(0, 0.3f, -0.02f, -8), 16, 0.52f, 0.5f, 0.03f, H("E6C56E"), 0.08f, 251);
+                    Kit.Cone(mb, M(0, 0.32f, -0.02f, -8), 12, 0.23f, 0.2f, 0.17f, H("D9B55A"), 0.08f, 252);
+                    Kit.Cone(mb, M(0, 0.33f, -0.02f, -8), 12, 0.235f, 0.23f, 0.05f, H("E53935"), 0f, 253, false);
+                    Kit.Ico(mb, M(0.2f, 0.38f, 0.1f, 0, 0, 0, 0.06f, 0.05f, 0.03f), 1, H("FFEB3B"), 0, 0.05f, 254);
+                    break;
             }
             mesh = mb.Build(key);
             cache[key] = mesh;
@@ -373,6 +408,20 @@ namespace Snake3D
                     }
                     for (int k = 0; k < 3; k++) Kit.Ico(mb, M(0.42f + k * 0.03f, ey + 0.2f + k * 0.05f, ez - 0.05f, 0, 0, -20 - k * 15, 0.035f, 0.16f, 0.015f), 1, new[] { H("E040FB"), H("7C4DFF"), H("FF4081") }[k], 0.05f, 0.05f, 205 + k);
                     break;
+
+                case 21: // skull mask
+                    Kit.Ico(mb, M(0, ey - 0.02f, ez - 0.02f, 0, 0, 0, 0.42f, 0.24f, 0.06f), 1, H("F5F5F5"), 0.05f, 0.04f, 211);
+                    for (int s = -1; s <= 1; s += 2) Disc(mb, M(ex * s, ey, ez + 0.035f, 0, 20 * s, 0), 0.085f, 8, H("111111"));
+                    Kit.Cone(mb, M(0, ey - 0.12f, ez + 0.04f, 90, 0, 180), 3, 0.04f, 0f, 0.02f, H("111111"));
+                    for (int k = -2; k <= 2; k++) Kit.Box(mb, M(k * 0.05f, ey - 0.19f, ez + 0.02f), new Vector3(0.012f, 0.05f, 0.012f), H("424242"));
+                    break;
+                case 22: // snorkel mask
+                    Kit.Ico(mb, M(0, ey, ez, 0, 0, 0, 0.42f, 0.17f, 0.05f), 1, H("80DEEA"), 0, 0.03f, 221);
+                    Ring(mb, M(0, ey, ez + 0.03f, 0, 0, 0, 2.1f, 0.85f, 1f), 0.2f, 0.03f, 16, H("FF6F00"));
+                    Ring(mb, M(0, ey + 0.02f, -0.02f), 0.43f, 0.04f, 20, H("212121"), true);
+                    Kit.Cone(mb, M(0.4f, ey - 0.05f, 0.2f, 0, 0, -8), 8, 0.035f, 0.035f, 0.55f, H("FFEB3B"), 0f, 222);
+                    Kit.Cone(mb, M(0.4f, ey + 0.5f, 0.2f, 0, 0, -8), 8, 0.045f, 0.045f, 0.05f, H("FF6F00"), 0f, 223);
+                    break;
             }
             mesh = mb.Build(key);
             cache[key] = mesh;
@@ -380,6 +429,209 @@ namespace Snake3D
         }
 
         /// <summary>One puff of a trail: colour, size, upward drift, glow.</summary>
+
+        // ---------------- pets: a little friend that follows your snake (built facing +Z, feet at y = 0, about 0.4 tall) ----------------
+        public static bool PetFlies(int i) => i == 6 || i == 7 || i == 12 || i == 14 || i == 11;
+
+        /// <summary>Wings that flap (bee, butterfly, dragon, owl's not), built separately so they can move.</summary>
+        public static Mesh PetWings(int i)
+        {
+            if (i != 6 && i != 7 && i != 12) return null;
+            string key = "petw" + i;
+            if (cache.TryGetValue(key, out var mesh)) return mesh;
+            var mb = new MB();
+            for (int s = -1; s <= 1; s += 2)
+            {
+                if (i == 6) Kit.Ico(mb, M(0.1f * s, 0.05f, -0.02f, 0, 0, 25 * s, 0.11f, 0.02f, 0.07f), 0, H("E1F5FE"), 0, 0.03f, 1);
+                else if (i == 7)
+                {
+                    Kit.Ico(mb, M(0.13f * s, 0.04f, 0.04f, 0, 0, 10 * s, 0.13f, 0.015f, 0.1f), 0, H("FF7043"), 0, 0.05f, 2);
+                    Kit.Ico(mb, M(0.11f * s, 0.02f, -0.08f, 0, 0, 10 * s, 0.09f, 0.015f, 0.07f), 0, H("7E57C2"), 0, 0.05f, 3);
+                }
+                else
+                {
+                    Kit.Ico(mb, M(0.16f * s, 0.06f, -0.04f, 0, 0, 20 * s, 0.16f, 0.015f, 0.09f), 0, H("FFB300"), 0, 0.05f, 4);
+                    Kit.Box(mb, M(0.12f * s, 0.07f, -0.03f, 0, 0, 20 * s), new Vector3(0.22f, 0.02f, 0.02f), H("2E7D32"));
+                }
+            }
+            mesh = mb.Build(key);
+            cache[key] = mesh;
+            return mesh;
+        }
+
+        public static Mesh Pet(int i)
+        {
+            string key = "pet" + i;
+            if (cache.TryGetValue(key, out var mesh)) return mesh;
+            var mb = new MB();
+            Color blk = H("111111");
+            switch (i)
+            {
+                case 1: // chick
+                    Kit.Ico(mb, M(0, 0.17f, 0, 0, 0, 0, 0.16f, 0.15f, 0.16f), 1, H("FFEB3B"), 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.33f, 0.04f, 0, 0, 0, 0.1f, 0.1f, 0.1f), 1, H("FFEB3B"), 0.03f, 0.05f, 2);
+                    Kit.Cone(mb, M(0, 0.32f, 0.13f, 90, 0, 0), 4, 0.03f, 0f, 0.07f, H("FF9800"));
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.045f * s, 0.36f, 0.12f, 0, 0, 0, 0.018f, 0.018f, 0.01f), 0, blk, 0, 0, 3); Kit.Ico(mb, M(0.15f * s, 0.18f, -0.02f, 0, 0, 30 * s, 0.03f, 0.08f, 0.07f), 0, H("FBC02D"), 0, 0.05f, 4); Kit.Box(mb, M(0.05f * s, 0.02f, 0.02f), new Vector3(0.02f, 0.05f, 0.06f), H("FF9800")); }
+                    Kit.Ico(mb, M(0, 0.43f, 0.02f, 0, 0, 0, 0.02f, 0.05f, 0.02f), 0, H("FBC02D"), 0, 0, 5);
+                    break;
+                case 2: // kitten
+                case 3: // puppy
+                case 5: // fox
+                {
+                    Color fur = i == 2 ? H("FFA726") : i == 3 ? H("A1887F") : H("F4511E");
+                    Kit.Ico(mb, M(0, 0.15f, -0.02f, 0, 0, 0, 0.11f, 0.1f, 0.17f), 1, fur, 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.3f, 0.12f, 0, 0, 0, 0.12f, 0.11f, 0.11f), 1, fur, 0.03f, 0.05f, 2);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        if (i == 3) Kit.Ico(mb, M(0.11f * s, 0.28f, 0.1f, 0, 0, 15 * s, 0.03f, 0.09f, 0.05f), 0, H("6D4C41"), 0, 0.05f, 3);
+                        else Kit.Cone(mb, M(0.07f * s, 0.38f, 0.11f, 0, 0, -12 * s), 4, 0.045f, 0f, 0.09f, fur, 0.05f, 3);
+                        Kit.Ico(mb, M(0.045f * s, 0.32f, 0.22f, 0, 0, 0, 0.02f, 0.025f, 0.01f), 0, blk, 0, 0, 4);
+                        for (int fb = -1; fb <= 1; fb += 2) Kit.Box(mb, M(0.06f * s, 0.04f, fb * 0.09f), new Vector3(0.04f, 0.08f, 0.04f), fur * 0.9f);
+                    }
+                    Kit.Ico(mb, M(0, 0.28f, 0.23f, 0, 0, 0, 0.025f, 0.02f, 0.015f), 0, i == 2 ? H("F48FB1") : blk, 0, 0, 5);
+                    if (i == 5)
+                    {
+                        Kit.Ico(mb, M(0, 0.26f, 0.19f, 0, 0, 0, 0.06f, 0.04f, 0.05f), 0, Color.white, 0, 0.03f, 6);
+                        Kit.Ico(mb, M(0, 0.2f, -0.24f, -30, 0, 0, 0.07f, 0.07f, 0.14f), 1, fur, 0.03f, 0.05f, 7);
+                        Kit.Ico(mb, M(0, 0.26f, -0.34f, -30, 0, 0, 0.04f, 0.04f, 0.05f), 0, Color.white, 0, 0.03f, 8);
+                    }
+                    else Kit.Box(mb, M(0, 0.24f, -0.2f, -40, 0, 0), new Vector3(0.03f, 0.03f, 0.16f), fur);
+                    break;
+                }
+                case 4: // frog
+                    Kit.Ico(mb, M(0, 0.12f, 0, 0, 0, 0, 0.16f, 0.11f, 0.16f), 1, H("7CB342"), 0.03f, 0.05f, 1);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.08f * s, 0.24f, 0.08f, 0, 0, 0, 0.05f, 0.05f, 0.05f), 0, Color.white, 0, 0, 2); Kit.Ico(mb, M(0.085f * s, 0.25f, 0.12f, 0, 0, 0, 0.025f, 0.025f, 0.02f), 0, blk, 0, 0, 3); Kit.Ico(mb, M(0.15f * s, 0.04f, -0.06f, 0, 0, 0, 0.06f, 0.04f, 0.09f), 0, H("689F38"), 0, 0.05f, 4); }
+                    Kit.Box(mb, M(0, 0.12f, 0.155f), new Vector3(0.12f, 0.012f, 0.01f), H("33691E"));
+                    break;
+                case 6: // bumblebee (flies; wings separate)
+                    for (int k = 0; k < 3; k++) Kit.Ico(mb, M(0, 0.05f, -0.06f + k * 0.06f, 0, 0, 0, 0.08f, 0.075f, 0.05f), 1, k == 1 ? blk : H("FDD835"), 0, 0.04f, k);
+                    Kit.Ico(mb, M(0, 0.06f, 0.1f, 0, 0, 0, 0.06f, 0.06f, 0.05f), 1, blk, 0, 0.03f, 4);
+                    Kit.Cone(mb, M(0, 0.05f, -0.12f, -90, 0, 0), 4, 0.02f, 0f, 0.05f, blk);
+                    for (int s = -1; s <= 1; s += 2) Kit.Box(mb, M(0.025f * s, 0.13f, 0.12f, 0, 0, 20 * s), new Vector3(0.008f, 0.06f, 0.008f), blk);
+                    break;
+                case 7: // butterfly (flies; wings separate)
+                    Kit.Ico(mb, M(0, 0.04f, 0, 0, 0, 0, 0.025f, 0.025f, 0.12f), 0, H("3E2723"), 0, 0, 1);
+                    for (int s = -1; s <= 1; s += 2) Kit.Box(mb, M(0.02f * s, 0.07f, 0.12f, 30, 0, 20 * s), new Vector3(0.006f, 0.006f, 0.07f), H("3E2723"));
+                    break;
+                case 8: // owl
+                    Kit.Ico(mb, M(0, 0.2f, 0, 0, 0, 0, 0.15f, 0.2f, 0.14f), 1, H("8D6E63"), 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.18f, 0.08f, 0, 0, 0, 0.1f, 0.13f, 0.08f), 1, H("D7CCC8"), 0, 0.04f, 2);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Disc(mb, M(0.055f * s, 0.3f, 0.13f), 0.05f, 10, H("FFF59D"));
+                        Disc(mb, M(0.055f * s, 0.3f, 0.135f), 0.025f, 8, blk);
+                        Kit.Cone(mb, M(0.09f * s, 0.38f, 0.02f, 0, 0, -20 * s), 4, 0.03f, 0f, 0.07f, H("6D4C41"));
+                        Kit.Ico(mb, M(0.14f * s, 0.18f, -0.01f, 0, 0, 10 * s, 0.03f, 0.12f, 0.08f), 0, H("6D4C41"), 0, 0.05f, 3);
+                    }
+                    Kit.Cone(mb, M(0, 0.25f, 0.13f, 110, 0, 0), 4, 0.02f, 0f, 0.05f, H("FFB300"));
+                    break;
+                case 9: // turtle
+                    Kit.Ico(mb, M(0, 0.1f, 0, 0, 0, 0, 0.17f, 0.1f, 0.2f), 1, H("558B2F"), 0.04f, 0.1f, 1);
+                    for (int k = 0; k < 5; k++) Kit.Ico(mb, M(Mathf.Cos(k * 1.26f) * 0.08f, 0.17f, Mathf.Sin(k * 1.26f) * 0.1f, 0, 0, 0, 0.05f, 0.03f, 0.05f), 0, H("8BC34A"), 0, 0.05f, 2 + k);
+                    Kit.Ico(mb, M(0, 0.08f, 0.23f, 0, 0, 0, 0.06f, 0.055f, 0.07f), 1, H("AED581"), 0, 0.04f, 8);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.03f * s, 0.11f, 0.28f, 0, 0, 0, 0.012f, 0.012f, 0.01f), 0, blk, 0, 0, 9); for (int fb = -1; fb <= 1; fb += 2) Kit.Ico(mb, M(0.14f * s, 0.04f, fb * 0.12f, 0, 0, 0, 0.05f, 0.03f, 0.04f), 0, H("AED581"), 0, 0.04f, 10); }
+                    break;
+                case 10: // hamster
+                    Kit.Ico(mb, M(0, 0.13f, 0, 0, 0, 0, 0.15f, 0.13f, 0.17f), 1, H("FFCC80"), 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.11f, 0.08f, 0, 0, 0, 0.11f, 0.08f, 0.1f), 1, Color.white, 0, 0.03f, 2);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.08f * s, 0.25f, 0.05f, 0, 0, 0, 0.04f, 0.04f, 0.02f), 0, H("F8BBD0"), 0, 0, 3); Kit.Ico(mb, M(0.05f * s, 0.18f, 0.16f, 0, 0, 0, 0.018f, 0.018f, 0.01f), 0, blk, 0, 0, 4); }
+                    Kit.Ico(mb, M(0, 0.14f, 0.18f, 0, 0, 0, 0.015f, 0.012f, 0.01f), 0, H("F06292"), 0, 0, 5);
+                    break;
+                case 11: // robot (hovers)
+                    Kit.Box(mb, M(0, 0.1f, 0), new Vector3(0.2f, 0.16f, 0.18f), H("B0BEC5"));
+                    Kit.Box(mb, M(0, 0.25f, 0.01f), new Vector3(0.18f, 0.13f, 0.16f), H("CFD8DC"));
+                    Kit.Box(mb, M(0, 0.26f, 0.095f), new Vector3(0.13f, 0.06f, 0.01f), H("263238"));
+                    for (int s = -1; s <= 1; s += 2) { Kit.Box(mb, M(0.035f * s, 0.26f, 0.1f), new Vector3(0.03f, 0.025f, 0.01f), H("00E5FF")); Kit.Box(mb, M(0.13f * s, 0.11f, 0), new Vector3(0.04f, 0.1f, 0.05f), H("90A4AE")); }
+                    Kit.Box(mb, M(0, 0.37f, 0), new Vector3(0.012f, 0.1f, 0.012f), H("78909C"));
+                    Kit.Ico(mb, M(0, 0.43f, 0, 0, 0, 0, 0.025f, 0.025f, 0.025f), 0, H("FF5252"), 0, 0, 6);
+                    Kit.Cone(mb, M(0, -0.02f, 0), 8, 0.06f, 0.09f, 0.03f, H("FFAB00"));
+                    break;
+                case 12: // baby dragon (flies; wings separate)
+                    Kit.Ico(mb, M(0, 0.12f, 0, 0, 0, 0, 0.12f, 0.12f, 0.16f), 1, H("43A047"), 0.03f, 0.05f, 1);
+                    Kit.Ico(mb, M(0, 0.11f, 0.05f, 0, 0, 0, 0.08f, 0.09f, 0.1f), 1, H("C5E1A5"), 0, 0.03f, 2);
+                    Kit.Ico(mb, M(0, 0.24f, 0.14f, 0, 0, 0, 0.1f, 0.09f, 0.11f), 1, H("43A047"), 0.03f, 0.05f, 3);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Cone(mb, M(0.05f * s, 0.31f, 0.1f, -30, 0, -10 * s), 4, 0.025f, 0f, 0.07f, H("FFF8E1")); Kit.Ico(mb, M(0.045f * s, 0.27f, 0.23f, 0, 0, 0, 0.02f, 0.025f, 0.01f), 0, blk, 0, 0, 4); }
+                    Kit.Box(mb, M(0, 0.1f, -0.2f, -20, 0, 0), new Vector3(0.04f, 0.04f, 0.16f), H("388E3C"));
+                    Kit.Cone(mb, M(0, 0.14f, -0.28f, -70, 0, 0), 4, 0.04f, 0f, 0.07f, H("FFB300"));
+                    for (int k = 0; k < 3; k++) Kit.Cone(mb, M(0, 0.23f - k * 0.02f, 0.02f - k * 0.08f, -20, 0, 0), 4, 0.025f, 0f, 0.05f, H("FFB300"));
+                    break;
+                case 13: // penguin
+                    Kit.Ico(mb, M(0, 0.18f, 0, 0, 0, 0, 0.13f, 0.18f, 0.12f), 1, H("263238"), 0.02f, 0.04f, 1);
+                    Kit.Ico(mb, M(0, 0.16f, 0.06f, 0, 0, 0, 0.09f, 0.14f, 0.07f), 1, Color.white, 0, 0.03f, 2);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.04f * s, 0.29f, 0.11f, 0, 0, 0, 0.018f, 0.02f, 0.01f), 0, blk, 0, 0, 3); Kit.Ico(mb, M(0.13f * s, 0.16f, 0, 0, 0, 15 * s, 0.025f, 0.1f, 0.05f), 0, H("263238"), 0, 0.03f, 4); Kit.Box(mb, M(0.05f * s, 0.01f, 0.05f), new Vector3(0.05f, 0.02f, 0.08f), H("FF9800")); }
+                    Kit.Cone(mb, M(0, 0.26f, 0.12f, 90, 0, 0), 4, 0.025f, 0f, 0.06f, H("FF9800"));
+                    Kit.Cone(mb, M(0, 0.33f, 0, -10, 0, 0), 8, 0.1f, 0.1f, 0.03f, H("E53935"), 0, 5, false); // scarf
+                    break;
+                case 14: // ghost (floats)
+                    Kit.Ico(mb, M(0, 0.2f, 0, 0, 0, 0, 0.14f, 0.16f, 0.13f), 1, H("F5F5F5"), 0.02f, 0.03f, 1);
+                    for (int k = 0; k < 5; k++) { float a = k * 1.256f; Kit.Cone(mb, M(Mathf.Cos(a) * 0.09f, 0.08f, Mathf.Sin(a) * 0.09f, 180, 0, 0), 4, 0.05f, 0f, 0.08f, H("EEEEEE")); }
+                    for (int s = -1; s <= 1; s += 2) Kit.Ico(mb, M(0.05f * s, 0.24f, 0.12f, 0, 0, 0, 0.025f, 0.035f, 0.01f), 0, blk, 0, 0, 2);
+                    Kit.Ico(mb, M(0, 0.17f, 0.125f, 0, 0, 0, 0.03f, 0.025f, 0.01f), 0, blk, 0, 0, 3);
+                    break;
+                case 15: // bunny
+                    Kit.Ico(mb, M(0, 0.13f, -0.02f, 0, 0, 0, 0.12f, 0.12f, 0.15f), 1, Color.white, 0.03f, 0.04f, 1);
+                    Kit.Ico(mb, M(0, 0.27f, 0.08f, 0, 0, 0, 0.09f, 0.09f, 0.09f), 1, Color.white, 0.03f, 0.04f, 2);
+                    for (int s = -1; s <= 1; s += 2) { Kit.Ico(mb, M(0.04f * s, 0.42f, 0.04f, -10, 0, -8 * s, 0.025f, 0.1f, 0.015f), 0, Color.white, 0, 0.03f, 3); Kit.Ico(mb, M(0.04f * s, 0.42f, 0.055f, -10, 0, -8 * s, 0.012f, 0.07f, 0.008f), 0, H("F8BBD0"), 0, 0, 4); Kit.Ico(mb, M(0.035f * s, 0.29f, 0.16f, 0, 0, 0, 0.015f, 0.018f, 0.01f), 0, blk, 0, 0, 5); }
+                    Kit.Ico(mb, M(0, 0.15f, -0.17f, 0, 0, 0, 0.05f, 0.05f, 0.05f), 0, Color.white, 0.1f, 0.03f, 6);
+                    Kit.Ico(mb, M(0, 0.26f, 0.17f, 0, 0, 0, 0.015f, 0.012f, 0.01f), 0, H("F06292"), 0, 0, 7);
+                    break;
+                case 16: // crab
+                    Kit.Ico(mb, M(0, 0.1f, 0, 0, 0, 0, 0.17f, 0.08f, 0.12f), 1, H("E53935"), 0.03f, 0.05f, 1);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Kit.Box(mb, M(0.045f * s, 0.19f, 0.08f), new Vector3(0.015f, 0.08f, 0.015f), H("C62828"));
+                        Kit.Ico(mb, M(0.045f * s, 0.24f, 0.08f, 0, 0, 0, 0.025f, 0.025f, 0.025f), 0, Color.white, 0, 0, 2);
+                        Kit.Ico(mb, M(0.045f * s, 0.245f, 0.1f, 0, 0, 0, 0.012f, 0.012f, 0.008f), 0, blk, 0, 0, 3);
+                        Kit.Ico(mb, M(0.2f * s, 0.12f, 0.12f, 0, 0, 0, 0.06f, 0.05f, 0.06f), 1, H("EF5350"), 0, 0.04f, 4);
+                        Kit.Cone(mb, M(0.22f * s, 0.15f, 0.16f, 60, 0, 0), 3, 0.03f, 0f, 0.07f, H("C62828"));
+                        for (int k = -1; k <= 1; k++) Kit.Box(mb, M(0.17f * s, 0.04f, k * 0.06f, 0, 0, 40 * s), new Vector3(0.12f, 0.015f, 0.015f), H("C62828"));
+                    }
+                    break;
+            }
+            mesh = mb.Build(key);
+            cache[key] = mesh;
+            return mesh;
+        }
+
+        /// <summary>Event token shown on the map (snowflake, pumpkin, egg or beach ball), about 0.5 across.</summary>
+        public static Mesh Token(string evt)
+        {
+            string key = "tok_" + evt;
+            if (cache.TryGetValue(key, out var mesh)) return mesh;
+            var mb = new MB();
+            switch (evt)
+            {
+                case "winter":
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Kit.Box(mb, M(0, 0, 0, 0, 0, k * 60), new Vector3(0.05f, 0.5f, 0.05f), H("E3F2FD"));
+                        for (int s = -1; s <= 1; s += 2)
+                            for (int e = -1; e <= 1; e += 2)
+                                Kit.Box(mb, M(0, 0, 0, 0, 0, k * 60) * M(0, 0.16f * s, 0, 0, 0, 45 * e) * M(0, 0.05f * s, 0), new Vector3(0.035f, 0.1f, 0.035f), H("BBDEFB"));
+                    }
+                    Kit.Ico(mb, M(0, 0, 0, 0, 0, 0, 0.07f, 0.07f, 0.07f), 0, Color.white, 0, 0, 1);
+                    break;
+                case "spooky":
+                    Kit.Ico(mb, M(0, 0, 0, 0, 0, 0, 0.24f, 0.19f, 0.24f), 1, H("FB8C00"), 0.06f, 0.08f, 1);
+                    Kit.Cone(mb, M(0, 0.17f, 0, 0, 0, 10), 5, 0.035f, 0.03f, 0.1f, H("33691E"));
+                    for (int s = -1; s <= 1; s += 2) Kit.Cone(mb, M(0.08f * s, 0.05f, 0.21f, -90, 0, 0), 3, 0.045f, 0f, 0.02f, H("3E2723"));
+                    Kit.Box(mb, M(0, -0.06f, 0.22f), new Vector3(0.14f, 0.03f, 0.02f), H("3E2723"));
+                    break;
+                case "spring":
+                    Kit.Ico(mb, M(0, 0, 0, 0, 0, 0, 0.17f, 0.23f, 0.17f), 1, H("CE93D8"), 0.02f, 0.03f, 1);
+                    Kit.Cone(mb, M(0, -0.02f, 0), 10, 0.172f, 0.172f, 0.06f, H("FFF59D"), 0, 2, false);
+                    Kit.Cone(mb, M(0, 0.1f, 0), 10, 0.14f, 0.14f, 0.035f, H("80DEEA"), 0, 3, false);
+                    break;
+                default: // summer beach ball
+                    Color[] bc = { H("E53935"), Color.white, H("1E88E5"), Color.white, H("FDD835"), Color.white };
+                    for (int k = 0; k < 6; k++) Kit.Ico(mb, M(0, 0, 0, 0, k * 30, 0, 0.22f, 0.22f, 0.04f), 1, bc[k], 0, 0, k);
+                    break;
+            }
+            mesh = mb.Build(key);
+            cache[key] = mesh;
+            return mesh;
+        }
+
         public static void TrailPuff(World w, Vector3 at, int trail, float t, float k = 1f)
         {
             switch (trail)
@@ -405,6 +657,9 @@ namespace Snake3D
                 case 18: w.Puff(at, Color.Lerp(Skins.H("1A237E"), Skins.H("000000"), Random.value), 0.16f * k, -0.3f * k, 1.2f, 0f); break;
                 case 19: w.Puff(at, Color.Lerp(Skins.H("D50000"), Skins.H("FF6D00"), Random.value), 0.16f * k, -2f * k, 0.7f, 0.9f); break;
                 case 20: w.Puff(at, Color.HSVToRGB(Mathf.Lerp(0.35f, 0.8f, Mathf.PingPong(t * 0.3f, 1f)), 0.7f, 1f), 0.14f * k, 0.9f * k, 1.3f, 0.8f); break;
+
+                case 21: w.Puff(at + Random.insideUnitSphere * k * 0.2f, Random.value < 0.5f ? Skins.H("E53935") : Color.white, 0.1f * k, 0.2f * k, 1.2f, 0.3f); break;
+                case 22: w.Puff(at + Random.insideUnitSphere * k * 0.3f, Color.HSVToRGB(new[] { 0.08f, 0.55f, 0.85f, 0.15f }[Random.Range(0, 4)], 0.7f, 1f), 0.11f * k, 1.0f * k, 1.4f, 0.4f); break;
             }
         }
     }

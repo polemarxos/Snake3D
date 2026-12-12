@@ -26,7 +26,7 @@ namespace Snake3D
             roomMode = SoloModes[Save.SoloMode];
             members.Clear(); order.Clear(); botCount = 0;
             var me = AddMember(myPid, Save.PlayerName, Mathf.Clamp(Save.Skin, 0, Skins.All.Length - 1), false);
-            me.ht = Cosmetic.Equipped(CosKind.Hat); me.gl = Cosmetic.Equipped(CosKind.Glasses); me.tr = Cosmetic.Equipped(CosKind.Trail);
+            me.ht = Cosmetic.Equipped(CosKind.Hat); me.gl = Cosmetic.Equipped(CosKind.Glasses); me.tr = Cosmetic.Equipped(CosKind.Trail); me.pt = Cosmetic.Equipped(CosKind.Pet);
             for (int i = 0; i < bots; i++) AddBot();
             HostStart();
             if (!matchOn) { LeaveRoom(false); state = State.SoloSetup; }

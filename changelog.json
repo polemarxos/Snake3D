@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.5.0",
+    "date": "2026-12-12",
+    "changes": [
+      "Pets! A new PETS tab in the wardrobe with 12 little friends that trot or fly beside your snake: Chick, Kitten, Puppy, Frog, Fox, Bumblebee, Butterfly, Owl, Turtle, Hamster, Robot and Baby Dragon. Other players see your pet online.",
+      "New SHOP on the main menu: a free lucky-wheel spin every day (25-250 coins or a surprise item; more spins for 100 coins) and 3 half-price deals that change every day.",
+      "Seasonal events: Winter Fest is on now (until Jan 10)! Snowflakes appear on the map in every game; collect 10, 25 and 50 to earn Reindeer Antlers, a Candy Canes trail and a Penguin pet. Snow falls more often during the event.",
+      "More events through the year: Spooky Season (pumpkins: Witch Hat, Skull Mask, Ghost pet), Spring Bloom (eggs: Eggshell Hat, Butterflies trail, Bunny pet) and Summer Splash (beach balls: Straw Hat, Snorkel Mask, Crab pet). Event items can only be earned during their event."
+    ]
+  },
+  {
     "version": "2.4.0",
     "date": "2026-12-11",
     "changes": [

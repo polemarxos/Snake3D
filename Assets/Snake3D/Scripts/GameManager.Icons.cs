@@ -47,6 +47,28 @@ namespace Snake3D
             foreach (var item in Cosmetic.All)
             {
                 if (item.kind == CosKind.Trail) continue;
+                if (item.kind == CosKind.Pet)
+                {
+                    // pets: drawn on their own, three-quarter view
+                    headGo.SetActive(false);
+                    var pg = world.MakeObj("Pet", CosMeshes.Pet(item.index), stage.transform, false);
+                    pg.transform.localRotation = Quaternion.Euler(0, 205, 0);
+                    var wm = CosMeshes.PetWings(item.index);
+                    if (wm != null) world.MakeObj("Wings", wm, pg.transform, false);
+                    SetLayer(stage, IconLayer);
+                    Vector3 pc = pg.transform.position + new Vector3(0, CosMeshes.PetFlies(item.index) ? 0.1f : 0.2f, 0);
+                    Vector3 pf = pg.transform.rotation * Vector3.forward;
+                    camGo.transform.position = pc + (pf * 0.85f + Vector3.up * 0.4f + pg.transform.right * 0.35f).normalized * 2.2f;
+                    camGo.transform.LookAt(pc);
+                    var prt = new RenderTexture(160, 160, 16, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+                    prt.Create();
+                    c.targetTexture = prt;
+                    c.Render();
+                    icons[item.kind + "_" + item.index] = prt;
+                    DestroyImmediate(pg);
+                    headGo.SetActive(true);
+                    continue;
+                }
                 var mesh = item.kind == CosKind.Hat ? CosMeshes.Hat(item.index) : CosMeshes.Glasses(item.index);
                 var it = world.MakeObj("Item", mesh, headGo.transform, false);
                 var spin = item.kind == CosKind.Hat ? CosMeshes.HatSpinner(item.index) : null;

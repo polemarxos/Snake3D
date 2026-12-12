@@ -144,8 +144,56 @@ namespace Snake3D
         }
 
         /// <summary>Puts on a hat, glasses and a trail (0 = none).</summary>
-        public void Dress(int hatIndex, int glassesIndex, int trailIndex)
+        // ---------------- pet: a little friend that trots (or flies) beside the snake ----------------
+        public int pet;
+        Transform petT, petWing;
+        Vector3 petP;
+        float petYaw;
+
+        public void SetPet(int p)
         {
+            pet = p;
+            if (petT != null) Destroy(petT.gameObject);
+            petT = null; petWing = null;
+            if (p <= 0 || world == null) return;
+            var go = world.MakeObj("Pet", CosMeshes.Pet(p), transform, true);
+            petT = go.transform;
+            var wm = CosMeshes.PetWings(p);
+            if (wm != null) petWing = world.MakeObj("Wings", wm, petT, false).transform;
+            petP = pos - new Vector3(Mathf.Sin(heading), 0, Mathf.Cos(heading)) * Mathf.Max(0.5f, size);
+            petYaw = heading * Mathf.Rad2Deg;
+            PlacePet(0f);
+        }
+
+        void LateUpdate()
+        {
+            if (petT != null) PlacePet(Time.deltaTime);
+        }
+
+        void PlacePet(float dt)
+        {
+            float sz = Mathf.Max(0.5f, size);
+            Vector3 fwd = new Vector3(Mathf.Sin(heading), 0, Mathf.Cos(heading)), right = new Vector3(fwd.z, 0, -fwd.x);
+            Vector3 want = pos - fwd * 0.9f * sz + right * 0.75f * sz;
+            Vector3 prev = petP;
+            if (dt > 0f) petP = Vector3.Lerp(petP, want, 1f - Mathf.Exp(-dt * 5f));
+            float sp = dt > 0f ? (petP - prev).magnitude / dt : 0f;
+            Vector3 v = petP - prev;
+            float aim = sp > 0.3f ? Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg : heading * Mathf.Rad2Deg;
+            petYaw = Mathf.LerpAngle(petYaw, aim, dt > 0f ? 1f - Mathf.Exp(-dt * 8f) : 1f);
+            float t = Time.time;
+            bool fly = CosMeshes.PetFlies(pet);
+            float y = fly ? (0.5f + 0.08f * Mathf.Sin(t * 3f + 1f)) * sz
+                          : Mathf.Abs(Mathf.Sin(t * 11f)) * 0.07f * sz * Mathf.Clamp01(sp / 2f); // little hops while running
+            petT.position = new Vector3(petP.x, pos.y + y, petP.z);
+            petT.rotation = Quaternion.Euler(fly ? Mathf.Sin(t * 2f) * 6f : 0f, petYaw, 0f);
+            petT.localScale = Vector3.one * sz;
+            if (petWing != null) petWing.localScale = new Vector3(0.25f + 0.75f * Mathf.Abs(Mathf.Cos(t * 24f)), 1f, 1f); // flapping
+        }
+
+        public void Dress(int hatIndex, int glassesIndex, int trailIndex, int petIndex = -1)
+        {
+            if (petIndex >= 0) SetPet(petIndex);
             hat = hatIndex; glasses = glassesIndex; trail = trailIndex;
             foreach (Transform c in head) if (c.name == "Hat" || c.name == "Glasses") Destroy(c.gameObject);
             spinner = null;
