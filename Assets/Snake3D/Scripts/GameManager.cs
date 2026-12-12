@@ -681,12 +681,12 @@ namespace Snake3D
                 if (state == State.Skins)
                 {
                     // the wardrobe stage: circle the posed snake; aim low so it sits in the top part of the screen
-                    float a = orbitA * 1.6f;
-                    target = StageC + new Vector3(Mathf.Sin(a) * 8.5f, 3.6f, -Mathf.Cos(a) * 8.5f);
+                    float a = wardYaw;
+                    target = StageC + new Vector3(Mathf.Sin(a) * 8.5f, wardPitch, -Mathf.Cos(a) * 8.5f);
                     look = StageC + Vector3.down * 3.1f;
                     if ((cam.transform.position - StageC).sqrMagnitude > 2500f) { cam.transform.position = target; camVel = Vector3.zero; camLook = look; }
                 }
-                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, state == State.Skins ? 0.25f : 0.6f);
+                cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, state == State.Skins ? 0.12f : 0.6f);
             }
             else if (Save.TopDown)
             {
@@ -908,6 +908,7 @@ namespace Snake3D
                 Panel(R(px, tabsY - 58, pw, 48));
                 Label(R(px, tabsY - 58, pw, 48), tryMsg, new GUIStyle(sSmall) { fontSize = F(21), fontStyle = FontStyle.Bold, wordWrap = false }, Skins.H("FFE082"));
             }
+            else Label(R(px, tabsY - 50, pw, 40), "Drag to turn your snake", new GUIStyle(sSmall) { fontSize = F(19) }, new Color(1f, 1f, 1f, 0.8f));
             float tw = (pw - 32) / 5f;
             var tabSt = new GUIStyle(sBtnSmall) { fontSize = F(20) };
             var tabSel = new GUIStyle(sBtnSel) { fontSize = F(20) };

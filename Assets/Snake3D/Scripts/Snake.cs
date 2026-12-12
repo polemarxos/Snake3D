@@ -174,7 +174,8 @@ namespace Snake3D
         {
             float sz = Mathf.Max(0.5f, size);
             Vector3 fwd = new Vector3(Mathf.Sin(heading), 0, Mathf.Cos(heading)), right = new Vector3(fwd.z, 0, -fwd.x);
-            Vector3 want = pos - fwd * 0.9f * sz + right * 0.75f * sz;
+            // walk beside the head, clear of the body (the body is 0.8 x size wide), so it stays in view of the camera behind
+            Vector3 want = pos + fwd * 0.15f * sz + right * 1.2f * sz;
             Vector3 prev = petP;
             if (dt > 0f) petP = Vector3.Lerp(petP, want, 1f - Mathf.Exp(-dt * 5f));
             float sp = dt > 0f ? (petP - prev).magnitude / dt : 0f;
@@ -183,11 +184,11 @@ namespace Snake3D
             petYaw = Mathf.LerpAngle(petYaw, aim, dt > 0f ? 1f - Mathf.Exp(-dt * 8f) : 1f);
             float t = Time.time;
             bool fly = CosMeshes.PetFlies(pet);
-            float y = fly ? (0.5f + 0.08f * Mathf.Sin(t * 3f + 1f)) * sz
+            float y = fly ? (0.95f + 0.1f * Mathf.Sin(t * 3f + 1f)) * sz
                           : Mathf.Abs(Mathf.Sin(t * 11f)) * 0.07f * sz * Mathf.Clamp01(sp / 2f); // little hops while running
             petT.position = new Vector3(petP.x, pos.y + y, petP.z);
             petT.rotation = Quaternion.Euler(fly ? Mathf.Sin(t * 2f) * 6f : 0f, petYaw, 0f);
-            petT.localScale = Vector3.one * sz;
+            petT.localScale = Vector3.one * sz * 1.3f;
             if (petWing != null) petWing.localScale = new Vector3(0.25f + 0.75f * Mathf.Abs(Mathf.Cos(t * 24f)), 1f, 1f); // flapping
         }
 

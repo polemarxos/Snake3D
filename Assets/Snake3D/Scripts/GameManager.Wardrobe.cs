@@ -15,6 +15,26 @@ namespace Snake3D
         int trySkin = -1;                 // skin being tried on (-1 = none)
         CosKind tryKind; int tryIndex;    // cosmetic being tried on (tryIndex 0 = none)
         float puffT, puffAlong;
+        float wardYaw = 0.6f, wardPitch = 3.6f;   // camera around the stage: set by dragging, no auto-spin
+        bool wardDrag; Vector2 wardLast;
+
+        /// <summary>Drag on the top part of the wardrobe screen to turn the snake (left/right) and look higher or lower (up/down).</summary>
+        void WardrobeDrag()
+        {
+            float listTop = Mathf.Max(380f, VH * 0.42f) * ui - 60f * ui; // screen pixels from the top where the tabs start
+            Vector2 p; bool down, began;
+            if (Input.touchCount > 0) { var t = Input.GetTouch(0); p = t.position; down = t.phase != TouchPhase.Ended && t.phase != TouchPhase.Canceled; began = t.phase == TouchPhase.Began; }
+            else { p = Input.mousePosition; down = Input.GetMouseButton(0); began = Input.GetMouseButtonDown(0); }
+            if (began) wardDrag = Screen.height - p.y < listTop && Screen.height - p.y > 120f * ui;
+            if (!down) wardDrag = false;
+            if (wardDrag && !began)
+            {
+                Vector2 d = p - wardLast;
+                wardYaw -= d.x / Screen.width * 5f;
+                wardPitch = Mathf.Clamp(wardPitch - d.y / Screen.height * 12f, 1.2f, 7.5f);
+            }
+            wardLast = p;
+        }
 
         void EnsurePreview()
         {
@@ -73,6 +93,7 @@ namespace Snake3D
         {
             if (state != State.Skins) { if (preview != null) DestroyPreview(); return; }
             EnsurePreview();
+            WardrobeDrag();
             preview.Recolor(clock);
             int tr = Shown(CosKind.Trail);
             if (tr > 0)

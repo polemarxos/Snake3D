@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.7.2",
+    "date": "2026-12-12",
+    "changes": [
+      "Pets now walk beside your snake's head instead of behind its body, are a bit bigger, and flying pets fly higher, so you can always see them.",
+      "Wardrobe: the snake no longer spins on its own. Drag the top of the screen left/right to turn it and up/down to look from higher or lower."
+    ]
+  },
+  {
     "version": "2.7.1",
     "date": "2026-12-12",
     "changes": [
