@@ -11,9 +11,11 @@ namespace Snake3D
     /// </summary>
     public partial class GameManager
     {
-        class ShotSnake { public Snake src; public Vector3[] pts; public bool vis; }
+        /// <summary>One snake in one recorded frame. Snakes are remembered by name and look (not by object), because a
+        /// snake that crashes is rebuilt when it comes back.</summary>
+        class ShotSnake { public string key; public Skin skin; public int hat, glasses, trail, pet; public float size; public Vector3[] pts; public bool vis; }
         class ShotFood { public FoodKind k; public Vector3 p; }
-        class Shot { public float t; public List<ShotSnake> snakes = new List<ShotSnake>(); public List<ShotFood> foods = new List<ShotFood>(); public Vector3 focus; }
+        class Shot { public float t, heading; public List<ShotSnake> snakes = new List<ShotSnake>(); public List<ShotFood> foods = new List<ShotFood>(); public Vector3 focus; }
 
         const float RecEvery = 1f / 15f, RecKeep = 6.5f, ClipBefore = 4f, ClipAfter = 1.5f, ReplaySpeed = 0.55f;
         readonly List<Shot> rec = new List<Shot>();
@@ -39,10 +41,14 @@ namespace Snake3D
             if (recT <= 0f)
             {
                 recT = RecEvery;
-                var s = new Shot { t = clock, focus = snake != null ? snake.pos : Vector3.zero };
+                var s = new Shot { t = clock, focus = snake != null ? snake.pos : Vector3.zero, heading = snake != null ? snake.heading : 0f };
                 IEnumerable<Snake> list = mode == Mode.Online ? (IEnumerable<Snake>)allSnakes : new[] { snake, boss };
                 foreach (var sn in list)
-                    if (sn != null) s.snakes.Add(new ShotSnake { src = sn, pts = sn.Shape(), vis = sn.alive });
+                {
+                    if (sn == null) continue;
+                    string key = sn == boss ? "boss" : !string.IsNullOrEmpty(sn.id) ? sn.id : sn == snake ? "me" : sn.GetInstanceID().ToString();
+                    s.snakes.Add(new ShotSnake { key = key, skin = sn.SkinRef, hat = sn.hat, glasses = sn.glasses, trail = sn.trail, pet = sn.pet, size = sn.size, pts = sn.Shape(), vis = sn.alive });
+                }
                 foreach (var f in world.foods) s.foods.Add(new ShotFood { k = f.kind, p = f.t != null ? f.t.position : f.pos });
                 rec.Add(s);
                 while (rec.Count > 0 && rec[0].t < clock - RecKeep) rec.RemoveAt(0);
@@ -65,7 +71,8 @@ namespace Snake3D
         // ---------------- playback ----------------
         State replayBack;
         float replayT, gifProgress = -1f;
-        readonly Dictionary<Snake, Snake> actors = new Dictionary<Snake, Snake>();
+        readonly Dictionary<string, Snake> actors = new Dictionary<string, Snake>();
+        float replayYaw;
         readonly Dictionary<FoodKind, List<GameObject>> foodPool = new Dictionary<FoodKind, List<GameObject>>();
         readonly List<KeyValuePair<Renderer, bool>> hidden = new List<KeyValuePair<Renderer, bool>>();
         Vector3 replayFocus;
@@ -85,17 +92,19 @@ namespace Snake3D
             foreach (var f in world.foods) if (f.t != null) foreach (var r in f.t.GetComponentsInChildren<Renderer>(true)) { hidden.Add(new KeyValuePair<Renderer, bool>(r, r.enabled)); r.enabled = false; }
             // actors: fresh snakes with the same look as the recorded ones
             actors.Clear();
-            foreach (var sh in bestClip[0].snakes)
-            {
-                if (sh.src == null || actors.ContainsKey(sh.src)) continue;
-                var a = new GameObject("ReplaySnake").AddComponent<Snake>();
-                a.transform.SetParent(transform, false);
-                a.size = sh.src.size;
-                a.Build(world, sh.src.SkinRef ?? Skins.Current, sh.pts[sh.pts.Length - 1], 0f, Mathf.Max(3, sh.pts.Length));
-                a.ghost = true;
-                a.Dress(sh.src.hat, sh.src.glasses, sh.src.trail, sh.src.pet);
-                actors[sh.src] = a;
-            }
+            foreach (var shot in bestClip)
+                foreach (var sh in shot.snakes)
+                {
+                    if (actors.ContainsKey(sh.key)) continue;
+                    var a = new GameObject("ReplaySnake").AddComponent<Snake>();
+                    a.transform.SetParent(transform, false);
+                    a.size = sh.size;
+                    a.Build(world, sh.skin ?? Skins.Current, sh.pts[sh.pts.Length - 1], 0f, Mathf.Max(3, sh.pts.Length));
+                    a.ghost = true;
+                    a.Dress(sh.hat, sh.glasses, sh.trail, sh.pet);
+                    actors[sh.key] = a;
+                }
+            replayYaw = bestClip[0].heading * Mathf.Rad2Deg;
             ApplyReplay(0f);
         }
 
@@ -120,10 +129,11 @@ namespace Snake3D
             while (i < bestClip.Count - 2 && bestClip[i + 1].t <= at) i++;
             var s = bestClip[i];
             replayFocus = s.focus;
+            replayHeading = s.heading;
             foreach (var a in actors.Values) a.SetVisible(false);
             foreach (var sh in s.snakes)
             {
-                if (sh.src == null || !actors.TryGetValue(sh.src, out var a) || !sh.vis) continue;
+                if (!actors.TryGetValue(sh.key, out var a) || !sh.vis) continue;
                 a.SetVisible(true);
                 a.SetSegCount(sh.pts.Length - 1);
                 a.PoseAlong(new List<Vector3>(sh.pts));
@@ -161,8 +171,16 @@ namespace Snake3D
             ApplyReplay(Mathf.Min(replayT, ClipLength));
         }
 
-        /// <summary>Camera for the replay: a slow sweep around the action.</summary>
-        Vector3 ReplayCamPos(float t) => replayFocus + new Vector3(Mathf.Sin(0.6f + t * 0.35f), 0, Mathf.Cos(0.6f + t * 0.35f)) * 9f + Vector3.up * 7f;
+        float replayHeading;
+
+        /// <summary>Replay camera: chases your snake from behind and above, swinging gently from side to side.</summary>
+        Vector3 ReplayCamPos(float t)
+        {
+            replayYaw = Mathf.LerpAngle(replayYaw, replayHeading * Mathf.Rad2Deg, 0.08f);
+            return replayFocus + Quaternion.Euler(0, replayYaw + Mathf.Sin(t * 0.7f) * 30f, 0) * new Vector3(0, 5.2f, -7f);
+        }
+
+        Vector3 ReplayLook => replayFocus + Quaternion.Euler(0, replayYaw, 0) * Vector3.forward * 2.5f + Vector3.up * 0.4f;
 
         void DrawReplay()
         {
@@ -195,7 +213,7 @@ namespace Snake3D
                 float t = Mathf.Min(len, f * ReplaySpeed / fps);
                 ApplyReplay(t);
                 cam.transform.position = ReplayCamPos(t);
-                cam.transform.LookAt(replayFocus + Vector3.up * 0.5f);
+                cam.transform.LookAt(ReplayLook);
                 cam.targetTexture = rt;
                 cam.Render();
                 cam.targetTexture = null;

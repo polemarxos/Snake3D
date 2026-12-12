@@ -270,18 +270,21 @@ namespace Snake3D
 
             // collisions
             bool crashed = false;
+            bool soft = protect > 0f; // just respawned or the shield just saved you: walls and rocks only push you aside
             if (n2.magnitude > World.R - 0.6f * size)
             {
                 if (ghost) { Deflect(-n2.normalized); next = pos; }
+                else if (soft) { Slide(-n2.normalized); next = pos; }
                 else crashed = true;
             }
             int hit = world.HitObstacle(n2, 0.38f * size);
             if (hit >= 0)
             {
                 if (ghost) { Deflect((n2 - world.obstacles[hit].p).normalized); next = pos; }
+                else if (soft) { Slide((n2 - world.obstacles[hit].p).normalized); next = pos; }
                 else crashed = true;
             }
-            if (!ghost && ghostT <= 0f && BitesSelf(n2)) crashed = true;
+            if (!ghost && ghostT <= 0f && protect <= 0f && selfSafeT <= 0f && BitesSelf(n2)) crashed = true;
             if (!crashed && rivals != null && protect <= 0f && ghostT <= 0f)
             {
                 foreach (var r in rivals)
@@ -295,8 +298,12 @@ namespace Snake3D
             if (crashed && shield)
             {
                 // the shield takes the hit: bounce away and blink for a moment
-                shield = false; shieldPopped = true; protect = 1.5f; killedBy = null;
-                heading += Mathf.PI * 0.8f; flick = 0f;
+                shield = false; shieldPopped = true; protect = 1.5f; selfSafeT = 2f; killedBy = null;
+                // turn toward the most open direction, never back into your own body
+                var avoid = new List<Snake> { this };
+                if (rivals != null) avoid.AddRange(rivals);
+                heading = world.BestHeading(HeadXZ, avoid, out _);
+                flick = 0f;
                 Layout(dt);
                 return true;
             }
@@ -369,6 +376,19 @@ namespace Snake3D
             selfSafeT = 1.5f;
             Vector2 r = Vector2.Reflect(d, normal);
             heading = Mathf.Atan2(r.x, r.y);
+            flick = 0f;
+        }
+
+        /// <summary>Turns to run along the surface it touched instead of bouncing straight back.</summary>
+        void Slide(Vector2 normal)
+        {
+            Vector2 d = new Vector2(Mathf.Sin(heading), Mathf.Cos(heading));
+            float dot = Vector2.Dot(d, normal);
+            if (dot >= 0f) return;
+            Vector2 t = d - normal * dot;
+            if (t.sqrMagnitude < 0.05f) t = new Vector2(-normal.y, normal.x); // head-on: pick a side
+            heading = Mathf.Atan2(t.x, t.y);
+            selfSafeT = Mathf.Max(selfSafeT, 1f);
             flick = 0f;
         }
 

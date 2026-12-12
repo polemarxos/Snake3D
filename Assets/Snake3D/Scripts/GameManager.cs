@@ -676,7 +676,7 @@ namespace Snake3D
                 if (state == State.Replay)
                 {
                     target = ReplayCamPos(replayT);
-                    look = replayFocus + Vector3.up * 0.5f;
+                    look = ReplayLook;
                 }
                 if (state == State.Skins)
                 {

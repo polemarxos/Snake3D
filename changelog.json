@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.7.1",
+    "date": "2026-12-12",
+    "changes": [
+      "Shield: when it saves you, your snake now turns toward the most open direction instead of spinning back into its own body, and for the next 1.5 seconds walls and rocks just push you aside and your own tail can't hurt you.",
+      "Same gentle push right after you start or come back.",
+      "Replays fixed: snakes now show up in the replay and the GIF (before, a snake that had crashed and come back went missing), and the camera now follows your snake from behind with a slow side-to-side swing instead of circling an empty spot."
+    ]
+  },
+  {
     "version": "2.7.0",
     "date": "2026-12-12",
     "changes": [
