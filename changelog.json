@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.8.2",
+    "date": "2026-12-13",
+    "changes": [
+      "Magnet, Double Points and Ghost now last 20 seconds (were 10, 10 and 6)."
+    ]
+  },
+  {
     "version": "2.8.1",
     "date": "2026-12-12",
     "changes": [

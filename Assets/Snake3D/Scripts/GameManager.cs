@@ -461,10 +461,10 @@ namespace Snake3D
             string txt = "";
             switch (k)
             {
-                case FoodKind.Magnet: s.magnetT = 10f; txt = "MAGNET!"; break;
+                case FoodKind.Magnet: s.magnetT = 20f; txt = "MAGNET!"; break;
                 case FoodKind.Shield: s.shield = true; txt = "SHIELD!"; break;
-                case FoodKind.Double: s.doubleT = 10f; txt = "DOUBLE POINTS!"; break;
-                case FoodKind.Ghost: s.ghostT = 6f; txt = "GHOST!"; break;
+                case FoodKind.Double: s.doubleT = 20f; txt = "DOUBLE POINTS!"; break;
+                case FoodKind.Ghost: s.ghostT = 20f; txt = "GHOST!"; break;
             }
             world.Burst(at, Skins.H("FFFFFF"), 12, 3f, 0.1f);
             if (!mine) return;
