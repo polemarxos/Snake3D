@@ -44,6 +44,8 @@ namespace Snake3D
         { this.id = id; this.name = name; this.desc = desc; this.test = test; this.prog = prog; this.goal = goal; }
         public bool Test() => test();
         public string Progress => prog == null || goal <= 0 ? "" : Mathf.Min(prog(), goal) + " / " + goal;
+        /// <summary>0..1 progress toward a counted award, or -1 if it has no counter.</summary>
+        public float Frac => prog == null || goal <= 0 ? -1f : Mathf.Clamp01(prog() / (float)goal);
     }
 
     public static class Ach

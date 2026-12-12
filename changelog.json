@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.6.0",
+    "date": "2026-12-12",
+    "changes": [
+      "You no longer start or come back right next to a rock or tree: every spawn (Classic, with computer snakes and online) picks a spot away from obstacles and other snakes and points you down the longest clear path.",
+      "New wardrobe: the top of the screen shows your whole snake posed on a little grassy stage, with the camera slowly circling it, wearing your skin, hat, glasses, trail and pet. Tap anything locked to try it on before you buy; tap again to buy it.",
+      "Map picker: choose the map in the Classic setup (or keep Random). Each map has a little drawn card showing its colours and obstacle layout.",
+      "Awards: counted awards show a progress bar, and after every game you see the award you're closest to (for example 32 / 50 length in this game)."
+    ]
+  },
+  {
     "version": "2.5.0",
     "date": "2026-12-12",
     "changes": [

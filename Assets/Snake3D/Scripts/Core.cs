@@ -44,6 +44,8 @@ namespace Snake3D
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
         /// <summary>Classic setup: computer snakes (0 = the plain Classic game) and the match mode (0 free-for-all, 1 king of the hill, 2 last snake standing).</summary>
         public static int SoloBots { get => Mathf.Clamp(PlayerPrefs.GetInt("solobots", 0), 0, 3); set { PlayerPrefs.SetInt("solobots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }
+        /// <summary>Map chosen in the Classic setup (-1 = random).</summary>
+        public static int SoloMap { get => Mathf.Clamp(PlayerPrefs.GetInt("solomap", -1), -1, Maps.All.Length - 1); set { PlayerPrefs.SetInt("solomap", value); PlayerPrefs.Save(); } }
         public static int SoloMode { get => Mathf.Clamp(PlayerPrefs.GetInt("solomode", 0), 0, 2); set { PlayerPrefs.SetInt("solomode", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); } }
         public static int SoloBest(int gm) => PlayerPrefs.GetInt("sbest_" + gm, 0);
         public static bool SubmitSolo(int gm, int s)

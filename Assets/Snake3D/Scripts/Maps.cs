@@ -103,6 +103,8 @@ namespace Snake3D
         };
 
         public static int Random() => UnityEngine.Random.Range(0, All.Length);
+        /// <summary>The map picked in the Classic setup, or a random one.</summary>
+        public static int Chosen() => Save.SoloMap >= 0 ? Save.SoloMap : Random();
     }
 
     /// <summary>Low-poly props for the different landscapes.</summary>

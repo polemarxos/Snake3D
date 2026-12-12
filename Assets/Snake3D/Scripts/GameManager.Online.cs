@@ -364,7 +364,7 @@ namespace Snake3D
         {
             if (!isHost || members.Count < 2) { Note("Add a bot or wait for a player"); return; }
             int seed = UnityEngine.Random.Range(1, 1 << 20);
-            int mapIdx = Maps.Random();
+            int mapIdx = solo ? Maps.Chosen() : Maps.Random();
             LoadMap(seed, mapIdx);
             var arr = RosterArray();
             for (int i = 0; i < arr.Length; i++)
@@ -403,7 +403,12 @@ namespace Snake3D
                     Vector2 q = p + new Vector2(Mathf.Sin(h), Mathf.Cos(h)) * d;
                     if (world.HitObstacle(q, 1.2f) >= 0 || q.magnitude > World.R - 3f) ok = false;
                 }
-                if (ok) { heading = h; return p; }
+                if (ok)
+                {
+                    // keep the tangent direction if it is wide open, otherwise turn to the most open one
+                    if (world.ClearAhead(p, h, null) < 10f) h = world.BestHeading(p, null, out _);
+                    heading = h; return p;
+                }
             }
             heading = ang + Mathf.PI * 0.5f;
             return new Vector2(Mathf.Sin(ang), Mathf.Cos(ang)) * 5f;
@@ -745,10 +750,7 @@ namespace Snake3D
         void Respawn(Member m)
         {
             m.respawnAt = -1f;
-            Vector2 p = world.FreeSpot(allSnakes, 7f);
-            float h = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-            // face away from the hedge
-            if (p.magnitude > World.R * 0.5f) h = Mathf.Atan2(-p.x, -p.y) + UnityEngine.Random.Range(-0.6f, 0.6f);
+            Vector2 p = world.SafeStart(allSnakes, false, out float h); // away from obstacles and snakes, facing open ground
             var old = m.snake;
             if (old != null) { allSnakes.Remove(old); popping.Remove(old); Destroy(old.gameObject); }
             m.snake = MakeSnake(m, new Vector3(p.x, 0, p.y), h, 8, remote: false);
@@ -1224,6 +1226,8 @@ namespace Snake3D
             }
             float bw = 440, cx = VW / 2, by = top + 100 + n * 96;
             if (newBest) Label(R(0, by - 30, VW, 40), solo ? "New best!" : "New online best!", sSmall, Skins.H("FFE082"));
+            // closest award, on a little panel under the buttons
+            DrawNextAward(px, by + 286, pw, true);
             if (solo)
             {
                 if (Btn(R(cx - bw / 2, by + 30, bw, 104), "PLAY AGAIN")) StartSolo();

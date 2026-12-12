@@ -533,6 +533,29 @@ namespace Snake3D
             mouth = Mathf.MoveTowards(mouth, target, dt * (target > mouth ? 4.5f : biteT > 0f ? 16f : 6f));
         }
 
+        public void SetSkin(Skin s) { skin = s; }
+
+        /// <summary>Lays the body along the given points (tail first, head last) without moving it: used for the wardrobe pose.</summary>
+        public void PoseAlong(List<Vector3> pts)
+        {
+            if (pts.Count < 2) return;
+            path.Clear(); path.AddRange(pts);
+            pos = pts[pts.Count - 1];
+            Vector3 d = pos - pts[pts.Count - 2];
+            heading = Mathf.Atan2(d.x, d.z);
+            steer = 0f;
+            Layout(0f);
+        }
+
+        /// <summary>Point on the body (0 = head, 1 = tail), for wardrobe trail puffs.</summary>
+        public Vector3 BodyPoint(float t)
+        {
+            if (segPos.Count == 0) return pos;
+            float f = Mathf.Clamp01(t) * (segPos.Count - 1);
+            int i = Mathf.FloorToInt(f);
+            return Vector3.Lerp(segPos[i], segPos[Mathf.Min(i + 1, segPos.Count - 1)], f - i);
+        }
+
         public void Recolor(float t)
         {
             float em = (protect > 0f || ghostT > 0f) && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : doubleT > 0f ? 0.25f : 0f;

@@ -584,6 +584,52 @@ namespace Snake3D
             return p;
         }
 
+        // ---------------- safe starts: never spawn facing a rock or the hedge ----------------
+        /// <summary>How far a snake could run straight from p in direction h before hitting something (max 14).</summary>
+        public float ClearAhead(Vector2 p, float h, IList<Snake> avoid, float max = 14f)
+        {
+            Vector2 dir = new Vector2(Mathf.Sin(h), Mathf.Cos(h));
+            for (float d = 0.5f; d <= max; d += 0.5f)
+            {
+                Vector2 q = p + dir * d;
+                if (Blocked(q, 0.8f)) return d;
+                if (avoid != null) foreach (var s in avoid) if (s != null && s.alive && s.Touches(q, 0.8f)) return d;
+            }
+            return max;
+        }
+
+        /// <summary>The direction with the longest clear run from p.</summary>
+        public float BestHeading(Vector2 p, IList<Snake> avoid, out float clear)
+        {
+            float best = 0f; clear = -1f;
+            float off = Rand(0f, Mathf.PI * 2f);
+            for (int i = 0; i < 24; i++)
+            {
+                float h = off + i * Mathf.PI * 2f / 24f;
+                float c = ClearAhead(p, h, avoid);
+                if (c > clear + 0.01f) { clear = c; best = h; }
+            }
+            return best;
+        }
+
+        /// <summary>A start point well away from obstacles and snakes, facing the most open direction.</summary>
+        public Vector2 SafeStart(IList<Snake> avoid, bool preferCentre, out float heading)
+        {
+            Vector2 bestP = Vector2.zero; float bestScore = -1f; heading = 0f;
+            for (int t = 0; t < 40; t++)
+            {
+                Vector2 p = t == 0 && preferCentre ? Vector2.zero : FreeSpot(avoid, 6f);
+                if (HitObstacle(p, 2.2f) >= 0 || p.magnitude > R - 4f) continue;
+                float h = BestHeading(p, avoid, out float clear);
+                float score = clear;
+                if (avoid != null) foreach (var s in avoid) if (s != null && s.alive) score = Mathf.Min(score, (s.HeadXZ - p).magnitude * 0.8f);
+                if (score > bestScore) { bestScore = score; bestP = p; heading = h; }
+                if (clear >= 10f && score >= 8f) break;
+            }
+            if (bestScore < 0f) heading = BestHeading(bestP, avoid, out _);
+            return bestP;
+        }
+
         public Food SpawnFood(FoodKind kind, IList<Snake> avoid, float now)
         {
             Vector2 p = FreeSpot(avoid);

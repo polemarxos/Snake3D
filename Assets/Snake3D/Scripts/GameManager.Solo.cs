@@ -40,6 +40,7 @@ namespace Snake3D
 
         void DrawSoloSetup()
         {
+            if (mapPickOpen) { DrawMapPicker(); return; }
             float cx = VW / 2, bw = 520;
             Label(R(0, 60, VW, 90), "CLASSIC", sBig);
             Label(R(0, 150, VW, 40), "Play alone or against computer snakes", sSmall);
@@ -68,7 +69,8 @@ namespace Snake3D
                 Label(R(40, iy + 38, VW - 80, 36), gm == 3 ? "3 minutes · +50 when a snake crashes into you" : "3 minutes · back in 3 s after a crash · +50 when a snake crashes into you", info);
             }
 
-            if (Btn(R(cx - bw / 2, iy + 92, bw, 104), "START", sBtnSel)) { Sfx.I.Play("ui", 0.5f); StartSolo(); }
+            DrawMapRow(iy + 86);
+            if (Btn(R(cx - bw / 2, iy + 196, bw, 104), "START", sBtnSel)) { Sfx.I.Play("ui", 0.5f); StartSolo(); }
             if (Btn(R(cx - 160, VH - 150, 320, 96), "BACK")) state = State.Title;
         }
     }
