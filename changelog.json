@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-12-12",
+    "changes": [
+      "Best-moment replays: the game keeps your best moment of each game (a x3+ combo, a snake crashing into you, or defeating a giant). After the game tap WATCH REPLAY to see it again in slow motion with a sweeping camera.",
+      "SAVE & SHARE GIF: turns the replay into an animated GIF, saves it to Pictures / Meadow Snake on your phone and opens the share menu."
+    ]
+  },
+  {
     "version": "2.6.0",
     "date": "2026-12-12",
     "changes": [

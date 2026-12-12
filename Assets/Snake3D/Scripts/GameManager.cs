@@ -8,7 +8,7 @@ namespace Snake3D
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup, Event, Shop }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup, Event, Shop, Replay }
         State state;
         Mode mode;
 
@@ -169,6 +169,7 @@ namespace Snake3D
 
         void StartGame(Mode m, bool daily = false)
         {
+            ReplayReset();
             mode = m;
             dailyRun = daily;
             if (daily) LoadMap(Daily.Seed, Daily.Map);
@@ -192,6 +193,7 @@ namespace Snake3D
 
         void Die()
         {
+            ReplayFinalize();
             state = State.Dying;
             dieT = 0f;
             deathPoint = snake.pos;
@@ -237,6 +239,9 @@ namespace Snake3D
                 case State.Shop:
                     TickAttract(dt);
                     break;
+                case State.Replay:
+                    TickReplay(dt);
+                    break;
 
                 case State.Ready:
                     readyT -= dt;
@@ -248,7 +253,7 @@ namespace Snake3D
 
                 case State.Playing:
                     playTime += dt;
-                    if (mode == Mode.Online) { OnlineTick(dt); EventTick(dt, snake); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
+                    if (mode == Mode.Online) { OnlineTick(dt); EventTick(dt, snake); RecordTick(dt); if (combo > 1 && clock - lastEat > 3f) combo = 1; break; }
                     ReadControls(dt);
                     if (!snake.Step(dt)) { Die(); break; }
                     ShieldFeedback(snake, true);
@@ -256,6 +261,7 @@ namespace Snake3D
                     CheckEating();
                     PowerSpawnTick(dt);
                     EventTick(dt, snake);
+                    RecordTick(dt);
                     TickBoss(dt);
                     if (world.butterflies.Count < (ButterflyDay ? 2 : 1) && clock > nextButterfly) { world.SpawnButterfly(clock); nextButterfly = clock + (ButterflyDay ? Random.Range(5f, 9f) : Random.Range(16f, 26f)); }
                     if (combo > 1 && clock - lastEat > 3f) combo = 1;
@@ -507,6 +513,7 @@ namespace Snake3D
         void BumpCombo()
         {
             combo = clock - lastEat < 3f ? Mathf.Min(combo + 1, 5) : 1;
+            if (combo >= 3) Moment(combo * 10f, "x" + combo + " COMBO!");
             lastEat = clock;
             if (combo > 1) comboPulse = 1f;
             Run.maxCombo = Mathf.Max(Run.maxCombo, combo);
@@ -563,6 +570,7 @@ namespace Snake3D
                 case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.Event: state = State.Title; break;
                 case State.SoloSetup: if (mapPickOpen) mapPickOpen = false; else state = State.Title; break;
                 case State.Shop: if (spinT < 0f) state = State.Title; break;
+                case State.Replay: if (gifProgress < 0f) CloseReplay(); break;
                 case State.OnlineMenu: state = State.Title; break;
                 case State.Lobby: LeaveRoom(); StartAttractKeepNet(State.OnlineMenu); break;
                 case State.Over:
@@ -656,7 +664,7 @@ namespace Snake3D
             cam.nearClipPlane = 0.3f;
             Vector3 target, look;
             if (state != State.Skins && (cam.transform.position - StageC).sqrMagnitude < 10000f) { cam.transform.position = head + Vector3.up * 8f; camVel = Vector3.zero; camLook = head; }
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.Event || state == State.Shop || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.Event || state == State.Shop || state == State.Replay || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
@@ -665,6 +673,11 @@ namespace Snake3D
                 float dist = state == State.Dying || state == State.Over ? 11f : 15f;
                 target = center + new Vector3(Mathf.Sin(orbitA), 0, Mathf.Cos(orbitA)) * dist + Vector3.up * (dist * 0.65f);
                 look = center + Vector3.up * 0.5f;
+                if (state == State.Replay)
+                {
+                    target = ReplayCamPos(replayT);
+                    look = replayFocus + Vector3.up * 0.5f;
+                }
                 if (state == State.Skins)
                 {
                     // the wardrobe stage: circle the posed snake; aim low so it sits in the top part of the screen
@@ -829,6 +842,7 @@ namespace Snake3D
                 case State.SoloSetup: DrawSoloSetup(); break;
                 case State.Event: DrawEventScreen(); break;
                 case State.Shop: DrawShop(); break;
+                case State.Replay: DrawReplay(); break;
             }
             DrawJoystickHud();
             DrawPopups();
@@ -1182,6 +1196,7 @@ namespace Snake3D
             float bw = 440, cx = VW / 2, y = top + 520;
             if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode, dailyRun);
             if (Btn(R(cx - bw / 2, y + 136, bw, 100), "MENU")) StartAttract();
+            if (HasReplay && Btn(R(cx - bw / 2, y + 256, bw, 100), "WATCH REPLAY", sBtnSel)) OpenReplay();
         }
 
         /// <summary>The award you're closest to: a line and a bar, shown after a game.</summary>

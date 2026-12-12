@@ -656,6 +656,9 @@ namespace Snake3D
 
         public static bool IsPower(FoodKind k) => k >= FoodKind.Magnet;
 
+        /// <summary>The model used for a food kind (replays draw their own copies).</summary>
+        public Mesh FoodMesh(FoodKind kind) => kind == FoodKind.Golden ? goldMesh : kind == FoodKind.Orb ? orbMesh : IsPower(kind) ? powerMesh[(int)kind - (int)FoodKind.Magnet] : appleMesh;
+
         public bool HasPower()
         {
             foreach (var f in foods) if (IsPower(f.kind)) return true;

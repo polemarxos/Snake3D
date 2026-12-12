@@ -534,6 +534,24 @@ namespace Snake3D
         }
 
         public void SetSkin(Skin s) { skin = s; }
+        public Skin SkinRef => skin;
+
+        /// <summary>The body as points from tail to head (for replays).</summary>
+        public Vector3[] Shape()
+        {
+            var a = new Vector3[segPos.Count + 1];
+            for (int i = 0; i < segPos.Count; i++) a[segPos.Count - 1 - i] = segPos[i];
+            a[segPos.Count] = pos;
+            return a;
+        }
+
+        /// <summary>Adds or removes body pieces until the snake has n of them (replays).</summary>
+        public void SetSegCount(int n)
+        {
+            n = Mathf.Max(2, n);
+            if (segs.Count < n) Grow(n - segs.Count, false);
+            else if (segs.Count > n) { int keep = Mathf.Max(0, segs.Count - n); for (int i = 0; i < keep; i++) { int last = segs.Count - 1; Destroy(segs[last].gameObject); segs.RemoveAt(last); segR.RemoveAt(last); segPos.RemoveAt(last); } }
+        }
 
         /// <summary>Lays the body along the given points (tail first, head last) without moving it: used for the wardrobe pose.</summary>
         public void PoseAlong(List<Vector3> pts)

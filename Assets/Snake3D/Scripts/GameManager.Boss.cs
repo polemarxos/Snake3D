@@ -100,6 +100,7 @@ namespace Snake3D
             int pts = 250 * (snake.doubleT > 0f ? 2 : 1);
             score += pts;
             Stats.Add(Stats.Bosses);
+            Moment(100f, "GIANT DEFEATED!");
             AddPopup(boss.pos, "+" + pts + "  GIANT DEFEATED!", Skins.H("FFD54F"), 1.5f);
             world.Burst(boss.pos + Vector3.up, Skins.H("FFD54F"), 30, 5f, 0.18f);
             Sfx.I.Play("best", 0.8f);

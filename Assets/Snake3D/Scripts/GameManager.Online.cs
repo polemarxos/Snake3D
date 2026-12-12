@@ -416,6 +416,7 @@ namespace Snake3D
 
         void BeginMatch(NetMsg m, bool hostSide = false)
         {
+            ReplayReset();
             bubbles.Clear(); emoteOpen = false;
             ClearMatchObjects();
             // the title-screen snake is not part of the match: remove it (it showed up as a frozen green "ghost")
@@ -498,7 +499,7 @@ namespace Snake3D
             if (v.snake != null && v.snake.alive && !v.Local(this)) KillSnake(v.snake);
             if (!string.IsNullOrEmpty(by) && members.TryGetValue(by, out var k))
             {
-                if (by == myPid) { score += 50; Stats.Add(Stats.Kills); AddPopup(snake.pos, "+50  " + v.n + " crashed into you!", Skins.H("FFAB40"), 1.1f); Sfx.I.Play("gold", 0.5f, 1.2f); }
+                if (by == myPid) { score += 50; Stats.Add(Stats.Kills); Moment(60f, v.n.ToUpper() + " CRASHED INTO YOU!"); AddPopup(snake.pos, "+50  " + v.n + " crashed into you!", Skins.H("FFAB40"), 1.1f); Sfx.I.Play("gold", 0.5f, 1.2f); }
                 else if (isHost && k.bot) { k.score += 50; BotEmote(k, 4, 0.4f); }
             }
             if (by == null || by == "") { if (victim != myPid) Note(v.n + " crashed", 2f); }
@@ -868,6 +869,7 @@ namespace Snake3D
             Run.score = score; Run.onlineFinished = !solo; Run.onlineWon = won && !solo;
             Ach.Evaluate();
             Sfx.I.Play(won ? "best" : "tick", 0.7f);
+            ReplayFinalize();
             foreach (var s in allSnakes) if (s != null) s.alive = false;
             deathPoint = snake != null ? snake.pos : Vector3.zero;
             state = State.Over;
@@ -1227,7 +1229,8 @@ namespace Snake3D
             float bw = 440, cx = VW / 2, by = top + 100 + n * 96;
             if (newBest) Label(R(0, by - 30, VW, 40), solo ? "New best!" : "New online best!", sSmall, Skins.H("FFE082"));
             // closest award, on a little panel under the buttons
-            DrawNextAward(px, by + 286, pw, true);
+            DrawNextAward(px, by + (HasReplay ? 390 : 286), pw, true);
+            if (HasReplay && Btn(R(cx - bw / 2, by + 272, bw, 84), "WATCH REPLAY", new GUIStyle(sBtnSel) { fontSize = F(28) })) { OpenReplay(); return; }
             if (solo)
             {
                 if (Btn(R(cx - bw / 2, by + 30, bw, 104), "PLAY AGAIN")) StartSolo();
