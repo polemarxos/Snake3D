@@ -124,7 +124,7 @@ namespace Snake3D
         public bool Owned => PlayerPrefs.GetInt("own_" + kind + "_" + index, 0) == 1;
         public int Price => (kind == CosKind.Hat ? 150 : kind == CosKind.Glasses ? 120 : kind == CosKind.Pet ? 250 : 180) + index * (kind == CosKind.Trail ? 45 : kind == CosKind.Pet ? 60 : 40);
         public void Buy() { PlayerPrefs.SetInt("own_" + kind + "_" + index, 1); PlayerPrefs.Save(); }
-        public string Need => evt != null ? SeasonEvents.ById(evt).name + " reward" : ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
+        public string Need => evt == "weekly" ? "Top 3 in a weekly tournament" : evt != null ? SeasonEvents.ById(evt).name + " reward" : ach != null ? "Award: " + Ach.ById(ach).name : points.ToString("N0") + " total points";
 
         public static readonly Cosmetic[] All =
         {
@@ -217,6 +217,7 @@ namespace Snake3D
             Ev(CosKind.Hat, 24, "Straw Hat", "summer"),
             Ev(CosKind.Glasses, 22, "Snorkel Mask", "summer"),
             Ev(CosKind.Pet, 16, "Crab", "summer"),
+            Ev(CosKind.Hat, 25, "Champion Crown", "weekly"),
         };
 
         public static List<Cosmetic> Of(CosKind k)

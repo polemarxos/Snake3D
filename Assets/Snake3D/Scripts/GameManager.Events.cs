@@ -86,7 +86,7 @@ namespace Snake3D
             var e = CurEvent;
             if (e == null) return;
             var st = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleRight, fontSize = F(22), fontStyle = FontStyle.Bold, wordWrap = false };
-            Label(R(VW - 330, 140, 306, 36), e.tokens + " " + runTokens, st, e.color);
+            Label(R(VW - 330, 210, 306, 36), e.tokens + " " + runTokens, st, e.color);
         }
 
         /// <summary>Title-screen banner for the running event (tap to see rewards).</summary>

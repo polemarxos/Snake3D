@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.8.0",
+    "date": "2026-12-12",
+    "changes": [
+      "New WEEKLY TOURNAMENT (next to Daily on the title screen): everyone plays the same map all week with a weekly twist (Speed Week, Gold Rush, Giant Hunt or Pure Skill). Your best run goes on the new TOURNEY board.",
+      "Top 3 when the week ends win 500 / 300 / 150 coins and the new Champion Crown hat.",
+      "Change the camera while playing: tap the view button under pause to switch between Chase, Far, Top and Close. Settings has the same choice."
+    ]
+  },
+  {
     "version": "2.7.2",
     "date": "2026-12-12",
     "changes": [

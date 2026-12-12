@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Snake3D
 {
-    [Serializable] public class LbEntry { public string n; public int c, o, wk, ws, v; }
+    [Serializable] public class LbEntry { public string n; public int c, o, wk, ws, v, tw, ts, pw, ps; }
 
     /// <summary>
     /// Leaderboard on the Games Hub server: every player keeps one retained message
@@ -16,7 +16,7 @@ namespace Snake3D
         readonly Dictionary<string, LbEntry> lb = new Dictionary<string, LbEntry>();
         bool lbDirty = true;
         int ranksTab;
-        static readonly string[] RankTabs = { "THIS WEEK", "ALL-TIME", "ONLINE" };
+        static readonly string[] RankTabs = { "TOURNEY", "THIS WEEK", "ALL-TIME", "ONLINE" };
 
         public static int WeekKey
         {
@@ -79,7 +79,7 @@ namespace Snake3D
         {
             if (mq == null || !mq.Connected) { lbDirty = true; return; }
             if (Save.Best(Mode.Classic) <= 0 && Save.Best(Mode.Online) <= 0) { lbDirty = false; return; }
-            var e = new LbEntry { n = Save.PlayerName, c = Save.Best(Mode.Classic), o = Save.Best(Mode.Online), wk = WeekKey, ws = WeekBest, v = 1 };
+            var e = new LbEntry { n = Save.PlayerName, c = Save.Best(Mode.Classic), o = Save.Best(Mode.Online), wk = WeekKey, ws = WeekBest, v = 1, tw = WeekKey, ts = TourneyBest, pw = TourneyPrevKey, ps = TourneyPrevBest };
             mq.Publish(Base + "lb/" + PlayerId, JsonUtility.ToJson(e), true);
             lb[PlayerId] = e;
             lbDirty = false;
@@ -99,8 +99,9 @@ namespace Snake3D
         {
             switch (ranksTab)
             {
-                case 0: return e.wk == WeekKey ? e.ws : 0;
-                case 1: return e.c;
+                case 0: return TourneyScore(e, WeekKey);
+                case 1: return e.wk == WeekKey ? e.ws : 0;
+                case 2: return e.c;
                 default: return e.o;
             }
         }
@@ -111,9 +112,11 @@ namespace Snake3D
             Label(R(0, 24, VW, 80), "RANKS", sBig);
             string status = mq == null ? "" : mq.state == Mqtt.St.Connecting ? "Connecting…" : mq.state == Mqtt.St.Failed ? "Can't reach the server" : lb.Count + " players";
             Label(R(0, 104, VW, 36), status, sSmall, Skins.H("FFF59D"));
-            float tw = (pw - 20) / 3f;
-            for (int t = 0; t < 3; t++)
-                if (Btn(R(px + t * (tw + 10), 150, tw, 70), RankTabs[t], ranksTab == t ? sBtnSel : sBtnSmall)) ranksTab = t;
+            float tw = (pw - 24) / 4f;
+            var tabSt = new GUIStyle(sBtnSmall) { fontSize = F(20) };
+            var tabSel = new GUIStyle(sBtnSel) { fontSize = F(20) };
+            for (int t = 0; t < RankTabs.Length; t++)
+                if (Btn(R(px + t * (tw + 8), 150, tw, 70), RankTabs[t], ranksTab == t ? tabSel : tabSt)) ranksTab = t;
 
             var list = new List<KeyValuePair<string, LbEntry>>();
             foreach (var kv in lb) if (LbScore(kv.Value) > 0) list.Add(kv);
@@ -145,7 +148,7 @@ namespace Snake3D
             }
             int myRank = list.FindIndex(k => k.Key == me);
             if (myRank >= rows) Label(R(0, top + rows * rowH + 40, VW, 44), "You: #" + (myRank + 1) + "  ·  " + LbScore(list[myRank].Value).ToString("N0"), sText, Skins.H("FFF59D"));
-            else if (myRank < 0) Label(R(0, top + rows * rowH + 40, VW, 44), ranksTab == 0 ? "Play this week to get on the board" : "Play to get on the board", sSmall);
+            else if (myRank < 0) Label(R(0, top + rows * rowH + 40, VW, 44), ranksTab <= 1 ? "Play this week to get on the board" : "Play to get on the board", sSmall);
             if (mq != null && mq.state == Mqtt.St.Failed && Btn(R(VW / 2 - 160, VH - 260, 320, 90), "TRY AGAIN", sBtnSmall)) Connect();
             if (Btn(R(VW / 2 - 160, VH - 140, 320, 96), "BACK")) state = State.Title;
         }

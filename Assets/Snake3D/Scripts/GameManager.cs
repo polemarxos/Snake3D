@@ -8,7 +8,7 @@ namespace Snake3D
     {
         public static GameManager Instance;
 
-        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup, Event, Shop, Replay }
+        enum State { Title, Skins, Settings, Ready, Playing, Paused, Dying, Over, OnlineMenu, Lobby, Awards, Ranks, SoloSetup, Event, Shop, Replay, Tourney }
         State state;
         Mode mode;
 
@@ -167,12 +167,14 @@ namespace Snake3D
         bool dailyRun;
         bool ButterflyDay => dailyRun && Daily.Kind == Daily.Goal.Butterflies && !Daily.DoneToday;
 
-        void StartGame(Mode m, bool daily = false)
+        void StartGame(Mode m, bool daily = false, bool tourney = false)
         {
             ReplayReset();
             mode = m;
             dailyRun = daily;
+            tourneyRun = tourney && !daily;
             if (daily) LoadMap(Daily.Seed, Daily.Map);
+            else if (tourneyRun) { Random.InitState(TourneySeed); LoadMap(TourneySeed, TourneyMap); }
             else LoadMap(Random.Range(0, 1 << 20), Maps.Chosen());
             SpawnSnake(8, false);
             snake.speed = 5.2f;
@@ -184,6 +186,7 @@ namespace Snake3D
             nextButterfly = clock + (ButterflyDay ? 3f : Random.Range(8f, 14f));
             powerT = Random.Range(8f, 14f);
             ResetBoss(m == Mode.Classic && !ButterflyDay);
+            ApplyTourneyMod();
             popups.Clear();
             readyT = 1.8f; lastCount = 4;
             touching = false; touchSteer = 0f;
@@ -205,6 +208,7 @@ namespace Snake3D
             world.Burst(snake.pos + Vector3.up * 0.4f, Color.white, 14, 4f, 0.12f);
 
             newBest = Save.SubmitScore(mode, score);
+            if (tourneyRun && SubmitTourney(score)) { lbDirty = true; EnsureNet(); }
             Save.Games = Save.Games + 1;
             AddPoints(score);
             if (mode == Mode.Classic) ScoreForRanks(score);
@@ -237,6 +241,7 @@ namespace Snake3D
                 case State.SoloSetup:
                 case State.Event:
                 case State.Shop:
+                case State.Tourney:
                     TickAttract(dt);
                     break;
                 case State.Replay:
@@ -298,6 +303,7 @@ namespace Snake3D
 
         void TickAttract(float dt)
         {
+            CheckTourneyPrize(dt);
             TickPreview(dt);
             if (state == State.Shop) TickSpin(dt);
             if (snake.alive)
@@ -405,7 +411,7 @@ namespace Snake3D
                     Sfx.I.Play("eat", 0.75f, 1f + (combo - 1) * 0.09f);
                     world.RemoveFood(f);
                     world.SpawnFood(FoodKind.Apple, snake, clock);
-                    if (applesSinceGold >= 6 && Random.value < 0.45f)
+                    if (TourneyGold ? applesSinceGold >= 2 : applesSinceGold >= 6 && Random.value < 0.45f)
                     {
                         applesSinceGold = 0;
                         world.SpawnFood(FoodKind.Golden, snake, clock);
@@ -443,6 +449,7 @@ namespace Snake3D
 
         void PowerSpawnTick(float dt)
         {
+            if (TourneyNoPowers) return;
             powerT -= dt;
             if (powerT > 0f) return;
             powerT = Random.Range(15f, 24f);
@@ -567,7 +574,7 @@ namespace Snake3D
                     if (mode == Mode.Online) onlineMenuOpen = !onlineMenuOpen; else state = State.Paused;
                     break;
                 case State.Paused: state = State.Playing; break;
-                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.Event: state = State.Title; break;
+                case State.Skins: case State.Settings: case State.Awards: case State.Ranks: case State.Event: case State.Tourney: state = State.Title; break;
                 case State.SoloSetup: if (mapPickOpen) mapPickOpen = false; else state = State.Title; break;
                 case State.Shop: if (spinT < 0f) state = State.Title; break;
                 case State.Replay: if (gifProgress < 0f) CloseReplay(); break;
@@ -593,7 +600,7 @@ namespace Snake3D
         bool InPauseButton(Vector2 screenBottomLeft)
         {
             Vector2 gui = new Vector2(screenBottomLeft.x, Screen.height - screenBottomLeft.y);
-            return PauseRect().Contains(gui);
+            return PauseRect().Contains(gui) || ViewRect().Contains(gui);
         }
 
         /// <summary>
@@ -664,7 +671,7 @@ namespace Snake3D
             cam.nearClipPlane = 0.3f;
             Vector3 target, look;
             if (state != State.Skins && (cam.transform.position - StageC).sqrMagnitude < 10000f) { cam.transform.position = head + Vector3.up * 8f; camVel = Vector3.zero; camLook = head; }
-            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.Event || state == State.Shop || state == State.Replay || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
+            bool orbit = state == State.Title || state == State.Skins || state == State.Settings || state == State.Awards || state == State.Ranks || state == State.SoloSetup || state == State.Event || state == State.Shop || state == State.Replay || state == State.Tourney || state == State.OnlineMenu || state == State.Lobby || state == State.Dying || state == State.Over;
 
             if (orbit)
             {
@@ -688,7 +695,7 @@ namespace Snake3D
                 }
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, state == State.Skins ? 0.12f : 0.6f);
             }
-            else if (Save.TopDown)
+            else if (Save.CamView == 2)
             {
                 // high above, turning with the snake so its heading always points up the screen
                 camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3f, dt));
@@ -704,8 +711,10 @@ namespace Snake3D
                 {
                     camYaw = Mathf.LerpAngle(camYaw, cs.heading * Mathf.Rad2Deg, MathX.Damp(3.5f, dt));
                     Quaternion q = Quaternion.Euler(0, camYaw, 0);
-                    target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow) * zs;
-                    look = head + q * Vector3.forward * 3.2f * zs + Vector3.up * 0.3f * zs;
+                    int view = state == State.Playing || state == State.Ready || state == State.Paused ? Save.CamView : 0;
+                    if (view == 1) { target = head + q * new Vector3(0, 9.5f + grow * 1.4f, -10.5f - grow * 1.4f) * zs; look = head + q * Vector3.forward * 4f * zs; }
+                    else if (view == 3) { target = head + q * new Vector3(0, 3f, -4.3f) * zs; look = head + q * Vector3.forward * 4.5f * zs + Vector3.up * 0.7f * zs; }
+                    else { target = head + q * new Vector3(0, 5.8f + grow, -6.8f - grow) * zs; look = head + q * Vector3.forward * 3.2f * zs + Vector3.up * 0.3f * zs; }
                 }
                 cam.transform.position = Vector3.SmoothDamp(cam.transform.position, target, ref camVel, 0.1f);
             }
@@ -821,6 +830,14 @@ namespace Snake3D
         }
 
         Rect PauseRect() => R(VW - 120, 30, 96, 96);
+        Rect ViewRect() => R(VW - 120, 138, 96, 64);
+        static readonly string[] ViewNames = { "CHASE", "FAR", "TOP", "CLOSE" };
+
+        /// <summary>In-game button that cycles the camera view.</summary>
+        void DrawViewButton()
+        {
+            if (GUI.Button(ViewRect(), ViewNames[Save.CamView], new GUIStyle(sBtnSmall) { fontSize = F(18) })) { Sfx.I.Play("ui", 0.4f); Save.CamView = (Save.CamView + 1) % ViewNames.Length; }
+        }
 
         void OnGUI()
         {
@@ -843,6 +860,7 @@ namespace Snake3D
                 case State.Event: DrawEventScreen(); break;
                 case State.Shop: DrawShop(); break;
                 case State.Replay: DrawReplay(); break;
+                case State.Tourney: DrawTourney(); break;
             }
             DrawJoystickHud();
             DrawPopups();
@@ -872,7 +890,9 @@ namespace Snake3D
             if (Btn(R(cx - bw / 2, y, bw, bh), "PLAY", sBtnSel)) OpenSoloSetup();
             y += bh + 26;
             bool dd = Daily.DoneToday;
-            if (Btn(R(cx - bw / 2, y, bw, bh), dd ? "DAILY  DONE" : "DAILY CHALLENGE", dd ? sBtnOff : sBtn)) StartGame(Mode.Classic, true);
+            var half = new GUIStyle(sBtn) { fontSize = F(26) };
+            if (Btn(R(cx - bw / 2, y, bw / 2 - 6, bh), dd ? "DAILY  DONE" : "DAILY", dd ? new GUIStyle(sBtnOff) { fontSize = F(26) } : half)) StartGame(Mode.Classic, true);
+            if (Btn(R(cx + 6, y, bw / 2 - 6, bh), "TOURNAMENT", half)) { state = State.Tourney; EnsureNet(); }
             int stk = Daily.Streak;
             Label(R(cx - bw / 2 - 60, y + bh + 2, bw + 120, 36), "Today: " + Daily.Text + (stk > 0 ? "  ·  streak " + stk : ""), sSmall);
             y += bh + 56;
@@ -1083,7 +1103,7 @@ namespace Snake3D
             GUI.color = new Color(1, 1, 1, a);
             GUI.Box(r, GUIContent.none, sBtnSel);
             var st = new GUIStyle(sText) { fontSize = F(27), richText = true };
-            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : toast.StartsWith("<b>Daily") ? "DAILY CHALLENGE" : toast.EndsWith(" reward") ? "EVENT REWARD" : toast.EndsWith("lucky wheel") ? "LUCKY WHEEL" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
+            Label(new Rect(r.x, r.y + 6 * ui, r.width, 40 * ui), toast.Contains(" points</b>") ? "NEW ITEM" : toast.StartsWith("<b>Daily") ? "DAILY CHALLENGE" : toast.EndsWith("tournament reward") ? "TOURNAMENT" : toast.EndsWith(" reward") ? "EVENT REWARD" : toast.EndsWith("lucky wheel") ? "LUCKY WHEEL" : "AWARD EARNED", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Skins.H("FFF3E0"));
             Label(new Rect(r.x + 10 * ui, r.y + 38 * ui, r.width - 20 * ui, 86 * ui), toast, st);
             GUI.color = Color.white;
         }
@@ -1100,7 +1120,7 @@ namespace Snake3D
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Controls: " + (Save.Joystick ? "JOYSTICK" : "SWIPE"))) Save.Joystick = !Save.Joystick;
             y += gap;
-            if (Btn(R(cx - bw / 2, y, bw, bh), "Camera: " + (Save.TopDown ? "TOP-DOWN" : "CHASE"))) Save.TopDown = !Save.TopDown;
+            if (Btn(R(cx - bw / 2, y, bw, bh), "Camera: " + ViewNames[Save.CamView])) Save.CamView = (Save.CamView + 1) % ViewNames.Length;
             y += gap;
             if (Btn(R(cx - bw / 2, y, bw, bh), "Shadows: " + (Save.Shadows ? "ON" : "OFF"), Save.Shadows ? sBtn : sBtnOff)) { Save.Shadows = !Save.Shadows; ApplyShadows(); }
             y += gap;
@@ -1115,6 +1135,7 @@ namespace Snake3D
         {
             DrawPowers();
             DrawEventHud();
+            DrawViewButton();
             if (mode == Mode.Online) { DrawOnlineHud(); return; }
             Label(R(0, 34, VW, 100), score.ToString(), sBig);
             Label(R(0, 122, VW, 40), "BEST " + Mathf.Max(Save.Best(mode), score), sSmall, Skins.H("FFF59D"));
@@ -1170,7 +1191,7 @@ namespace Snake3D
             Label(R(0, VH * 0.25f, VW, 110), "PAUSED", sBig);
             float bw = 440, cx = VW / 2, y = VH * 0.25f + 180;
             if (Btn(R(cx - bw / 2, y, bw, 104), "RESUME")) state = State.Playing;
-            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode, dailyRun);
+            if (Btn(R(cx - bw / 2, y + 130, bw, 104), "RESTART")) StartGame(mode, dailyRun, tourneyRun);
             if (Btn(R(cx - bw / 2, y + 260, bw, 104), "MENU")) StartAttract();
         }
 
@@ -1195,7 +1216,7 @@ namespace Snake3D
             }
             else DrawNextAward(px, top + 345, pw);
             float bw = 440, cx = VW / 2, y = top + 520;
-            if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode, dailyRun);
+            if (Btn(R(cx - bw / 2, y, bw, 110), "PLAY AGAIN")) StartGame(mode, dailyRun, tourneyRun);
             if (Btn(R(cx - bw / 2, y + 136, bw, 100), "MENU")) StartAttract();
             if (HasReplay && Btn(R(cx - bw / 2, y + 256, bw, 100), "WATCH REPLAY", sBtnSel)) OpenReplay();
         }

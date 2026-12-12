@@ -40,7 +40,9 @@ namespace Snake3D
         public static bool Sound { get => B("snd", true); set => SB("snd", value); }
         public static bool Music { get => B("mus", true); set => SB("mus", value); }
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
-        public static bool TopDown { get => B("topdown", false); set => SB("topdown", value); }
+        public static bool TopDown { get => CamView == 2; set => CamView = value ? 2 : 0; }
+        /// <summary>Camera while playing: 0 chase, 1 far, 2 top-down, 3 close.</summary>
+        public static int CamView { get => Mathf.Clamp(PlayerPrefs.GetInt("camview", B("topdown", false) ? 2 : 0), 0, 3); set { PlayerPrefs.SetInt("camview", value); PlayerPrefs.Save(); } }
         public static bool Shadows { get => B("shadows", true); set => SB("shadows", value); }
         /// <summary>Classic setup: computer snakes (0 = the plain Classic game) and the match mode (0 free-for-all, 1 king of the hill, 2 last snake standing).</summary>
         public static int SoloBots { get => Mathf.Clamp(PlayerPrefs.GetInt("solobots", 0), 0, 3); set { PlayerPrefs.SetInt("solobots", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); } }

@@ -228,6 +228,21 @@ namespace Snake3D
                     Kit.Cone(mb, M(0, 0.33f, -0.02f, -8), 12, 0.235f, 0.23f, 0.05f, H("E53935"), 0f, 253, false);
                     Kit.Ico(mb, M(0.2f, 0.38f, 0.1f, 0, 0, 0, 0.06f, 0.05f, 0.03f), 1, H("FFEB3B"), 0, 0.05f, 254);
                     break;
+                case 25: // champion crown: tall gold crown with a velvet cap and a big gem
+                    Kit.Ico(mb, M(0, 0.4f, 0f, 0, 0, 0, 0.22f, 0.16f, 0.22f), 1, H("8E24AA"), 0.05f, 0.05f, 261);
+                    Kit.Cone(mb, M(0, 0.32f, 0f), 14, 0.25f, 0.27f, 0.16f, H("FFB300"), 0.08f, 262, false);
+                    Kit.Cone(mb, M(0, 0.31f, 0f), 14, 0.255f, 0.255f, 0.04f, Color.white, 0.04f, 263, false);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float a = k * Mathf.PI * 2 / 7;
+                        Kit.Cone(mb, M(Mathf.Cos(a) * 0.23f, 0.47f, Mathf.Sin(a) * 0.23f), 4, 0.065f, 0f, 0.2f, H("FFD54F"), 0.08f, 264 + k);
+                        Kit.Ico(mb, M(Mathf.Cos(a) * 0.235f, 0.68f, Mathf.Sin(a) * 0.235f, 0, 0, 0, 0.03f, 0.03f, 0.03f), 0, H("FFF8E1"), 0, 0, 271 + k);
+                    }
+                    Kit.Ico(mb, M(0, 0.4f, 0.26f, 0, 0, 0, 0.06f, 0.07f, 0.03f), 0, H("E53935"), 0, 0, 280);
+                    Kit.Ico(mb, M(0, 0.6f, 0f, 0, 0, 0, 0.06f, 0.06f, 0.06f), 0, H("FFD54F"), 0, 0, 281);
+                    Kit.Cone(mb, M(0, 0.64f, 0f), 4, 0.02f, 0.02f, 0.12f, H("FFD54F"), 0, 282);
+                    Kit.Box(mb, M(0, 0.72f, 0f), new Vector3(0.1f, 0.025f, 0.025f), H("FFD54F"));
+                    break;
             }
             mesh = mb.Build(key);
             cache[key] = mesh;
