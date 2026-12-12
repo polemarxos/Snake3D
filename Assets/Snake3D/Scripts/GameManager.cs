@@ -130,8 +130,9 @@ namespace Snake3D
             if (snake != null) Destroy(snake.gameObject);
             snake = new GameObject("Snake").AddComponent<Snake>();
             snake.transform.SetParent(transform, false);
-            Vector2 sp = ai ? Vector2.zero : world.SafeStart(null, true, out float h0);  // start facing open ground
-            float h = ai ? Random.Range(0f, Mathf.PI * 2f) : h0;
+            float h = Random.Range(0f, Mathf.PI * 2f);
+            Vector2 sp = Vector2.zero;
+            if (!ai) sp = world.SafeStart(null, true, out h); // start facing open ground
             snake.Build(world, Skins.Current, new Vector3(sp.x, 0, sp.y), h, length);
             snake.Dress(Cosmetic.Equipped(CosKind.Hat), Cosmetic.Equipped(CosKind.Glasses), Cosmetic.Equipped(CosKind.Trail), Cosmetic.Equipped(CosKind.Pet));
             snake.ghost = false;
