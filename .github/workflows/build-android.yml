@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['hub/**', '**.md']
+    paths-ignore: ['hub/**', 'docs/**', '**.md']
   workflow_dispatch:
 
 permissions:
