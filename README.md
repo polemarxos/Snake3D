@@ -5,17 +5,13 @@
 A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake around a sunny meadow, eat apples, catch butterflies, and grow as long as you can without crashing into trees, rocks, the hedge or your own tail.
 
 ## Screenshots
-<p align="center">
-  <img src="docs/screenshots/mushroom.jpg" width="19%" alt="Mushroom forest map">
-  <img src="docs/screenshots/candy.jpg" width="19%" alt="Candy land map">
-  <img src="docs/screenshots/beach.jpg" width="19%" alt="Beach map">
-  <img src="docs/screenshots/desert.jpg" width="19%" alt="Desert map">
-  <img src="docs/screenshots/wardrobe.jpg" width="19%" alt="Wardrobe with skins">
-</p>
-<p align="center">
-  <img src="docs/screenshots/replay.gif" width="240" alt="Replay of a best moment in the snowy forest"><br>
-  <em>Replay of your best moment, shareable as a GIF</em>
-</p>
+| Mushroom forest | Candy land | Beach |
+|---|---|---|
+| ![Mushroom forest](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/mushroom.jpg) | ![Candy land](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/candy.jpg) | ![Beach](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/beach.jpg) |
+
+| Desert | Wardrobe | Replay GIF |
+|---|---|---|
+| ![Desert](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/desert.jpg) | ![Wardrobe](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/wardrobe.jpg) | ![Replay of a best moment](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/replay.gif) |
 
 ## Features
 **Play**
