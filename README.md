@@ -18,25 +18,43 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 </p>
 
 ## Features
-- **Smooth 3D steering** with a chase camera (or top-down, in Settings). The body follows the exact path of the head, so it traces every curve.
-- **Classic mode**: gets faster with every apple. **Daily challenge**: the same map and goal for everyone each day, with a streak.
-- **Power-ups**: Magnet, Shield, Double Points, Ghost. **Weather** per landscape and a **day/night** cycle.
-- **Coins & shop** in the Wardrobe, **online leaderboards** (week / all-time / online, retained MQTT messages `bg/meadowsnake/lb/<id>`), a **giant boss snake** in Classic, and **quick chat** online.
-- **Online modes**: Free-for-all, Teams 2v2, King of the Hill, Last Snake Standing.
-- **Awards**: 23 achievements. **Wardrobe**: skins, 10 hats, 7 glasses and 6 trails, unlocked by total points or awards (shown to other players online).
-- **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches, computer snakes to fill free spots, respawn after 3 seconds, crashed bodies turn into orbs, +50 for the snake you crash into. Open rooms show up in the Games Hub, and its Join button opens the game straight into a room.
-- **Apples** (+10), **golden apples** (+50, they vanish after a few seconds) and **butterflies** (+25) that flutter around the meadow.
-- **Combo**: eat within 3 seconds of the last snack for up to x5 points.
-- **24 maps** picked at random every game: 11 landscapes (meadow, autumn, snow, desert, volcano, swamp, candy, night, beach, mushroom, blossom) × layouts (scatter, ring, cross, islands, spiral, pillars, walls, rows), each with a fresh seed.
-- **7 skins** to unlock by best score: Meadow, Coral, Sunset, Python, Ocean, Rainbow, Golden.
-- Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
+**Play**
+- **Smooth 3D steering**: the body follows the exact path of the head, so it traces every curve.
+- **4 camera views**, switchable mid-game with the button under pause: Chase, Far, Top-down and Close.
+- **Classic**: speeds up with every apple, and a **giant boss snake** sometimes comes for you. You can add 1–3 computer snakes and pick Free-for-all, King of the Hill or Last Snake Standing.
+- **Daily challenge**: the same map and goal for everyone each day, with a streak.
+- **Weekly tournament**: one map and seed for everyone all week, with a weekly twist (Speed Week, Gold Rush, Giant Hunt or Pure Skill). The top 3 win coins and the Champion Crown.
+- **Online PvP**: rooms for up to 4 snakes on the Games Hub server (MQTT, `bg/meadowsnake/...`), 3-minute matches in Free-for-all, Teams 2v2, King of the Hill or Last Snake Standing. Computer snakes fill free spots, crashed bodies turn into orbs, and there's quick chat.
+- **Food**: apples (+10), golden apples (+50, gone after a few seconds), butterflies (+25). A **combo** for eating within 3 s gives up to x5.
+- **Power-ups**: Magnet, Double Points and Ghost (20 s each), and Shield, which saves you from one crash.
+- **Safe spawns**: you always start facing open space.
+
+**World**
+- **24 maps** across 11 landscapes (meadow, autumn, snow, desert, volcano, swamp, candy, night, beach, mushroom, blossom) and 8 layouts. Pick one or play a random map.
+- **Weather** per landscape and a **day/night** cycle.
+- **Seasonal events** with tokens to collect and event-only rewards:
+  - Valentine's Love (7–21 Feb)
+  - Easter / Pascha (two weeks before Orthodox Easter until a week after)
+  - Spring Bloom (20 Mar–25 Apr)
+  - Summer Splash (Jul–Aug)
+  - Spooky Season (15 Oct–5 Nov)
+  - Winter Fest (1 Dec–10 Jan)
+
+**Collect**
+- **Wardrobe**: 20 skins, 27 hats, 22 glasses, 24 trails and 18 pets, unlocked with points, awards, coins or events. A live 3D preview lets you drag to turn the snake and try on anything before buying.
+- **Shop**: a daily free lucky-wheel spin, 3 half-price deals every day, and gifts.
+- **29 awards** with progress bars, and a "next award" hint after every game.
+- **Leaderboards**: Tourney, This Week, All-Time and Online. They use retained MQTT messages (`bg/meadowsnake/lb/<id>`).
+- **Replays**: the game saves your best moment of each run. Watch it with a chase camera, or share it as a GIF.
+
+Everything is procedural (low-poly meshes, sounds, music), so the project has **no art or audio assets** apart from the app icon.
 
 ## Controls
 | Touch | Keyboard (editor) |
 |---|---|
 | Joystick (default): drag anywhere, the snake goes that way | A / D or ← / → |
-| Swipe mode: drag left / right to steer, quick swipe = 90° turn | |
-| Quick swipe left / right: sharp 90° turn | |
+| Swipe mode (Settings): drag left / right to steer, quick swipe = sharp 90° turn | |
+| View button (under pause): change camera | |
 | II button or Back: pause | Esc |
 
 ## Build the APK on GitHub (no Unity install needed)
@@ -67,7 +85,16 @@ Assets/Snake3D/Scripts/
   Sfx.cs          synthesised sound effects, ambience and generative music
   Core.cs         boot, save data, skins
   Progress.cs     stats, achievements, cosmetics unlock rules
-  Cosmetics.cs    hat / glasses meshes, trail effects
+  Cosmetics.cs    hat / glasses / pet / event-token meshes, trail effects
+  Events.cs + GameManager.Events.cs   seasonal events, tokens, event rewards
+  GameManager.Tourney.cs  weekly tournament
+  GameManager.Shop.cs     lucky wheel, daily deals
+  GameManager.Wardrobe.cs 3D wardrobe preview stage
+  GameManager.MapPicker.cs  map picker cards
+  GameManager.Replay.cs + Gif.cs  best-moment replays and GIF export
+  GameManager.Solo.cs     single player with computer snakes
+  GameManager.Ranks.cs    leaderboards
+  GameManager.Boss.cs     giant boss snake
 Assets/Snake3D/Resources/LowPoly.shader   vertex-colour flat-shaded lit shader
 Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry point
 Assets/Snake3D/Icon/                      app icon (regenerate with tools/make_icon.py)
