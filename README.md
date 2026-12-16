@@ -9,7 +9,7 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
   <img src="docs/screenshots/mushroom.jpg" width="19%" alt="Mushroom forest map">
   <img src="docs/screenshots/candy.jpg" width="19%" alt="Candy land map">
   <img src="docs/screenshots/beach.jpg" width="19%" alt="Beach map">
-  <img src="docs/screenshots/desert.jpg" width="19%" alt="Desert map with the giant boss snake">
+  <img src="docs/screenshots/desert.jpg" width="19%" alt="Desert map">
   <img src="docs/screenshots/wardrobe.jpg" width="19%" alt="Wardrobe with skins">
 </p>
 <p align="center">
