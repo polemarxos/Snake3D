@@ -59,6 +59,7 @@ namespace Snake3D
 
             StartAttract();
             CheckHubJoin();
+            ShotsInit();
         }
 
         void SetupCamera()
@@ -609,6 +610,7 @@ namespace Snake3D
         /// </summary>
         void ReadControls(float dt)
         {
+            if (ShotsSteer()) return;
             if (Save.Joystick) { ReadJoystick(dt); return; }
             bool down = PointerDown(out Vector2 p);
             float lim = Screen.width * 0.11f;

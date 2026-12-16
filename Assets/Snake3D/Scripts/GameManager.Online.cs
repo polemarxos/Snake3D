@@ -82,6 +82,7 @@ namespace Snake3D
 
         void Connect()
         {
+            if (shotsMode) return; // the screenshot tour stays offline
             mq?.Close();
             mq = new Mqtt();
             rooms.Clear();
@@ -973,6 +974,7 @@ namespace Snake3D
         /// <summary>The Games Hub opens the game with "hub_join_room" when the player taps Join on an open room.</summary>
         void CheckHubJoin()
         {
+            if (!string.IsNullOrEmpty(System.Array.Find(System.Environment.GetCommandLineArgs(), x => x == "-shots"))) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
