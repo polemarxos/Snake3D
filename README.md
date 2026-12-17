@@ -2,7 +2,14 @@
 
 *Slither. Snack. Don't bite yourself.*
 
-A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake around a sunny meadow, eat apples, catch butterflies, and grow as long as you can without crashing into trees, rocks, the hedge or your own tail.
+A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake through 24 maps, from mushroom groves and candy gardens to beaches and snowy fjords. Eat apples, catch butterflies, and grow as long as you can without crashing into trees, rocks, the hedge or your own tail. Play alone, against computer snakes or online with up to 4 players.
+
+**Current version:** see `version.txt` (what's new in [`changelog.json`](changelog.json)).
+
+## Download
+- **Agora** (the Games Hub app): Meadow Snake updates there by itself after every build.
+- **[Latest release](https://github.com/polemarxos/Snake3D/releases/latest)**: `MeadowSnake.apk`.
+- **[polemarxos.github.io](https://polemarxos.github.io/)**: the launcher site with all my apps.
 
 ## Screenshots
 | Beach | Candy garden with computer snakes | Title screen | Wardrobe |
@@ -58,15 +65,33 @@ Everything is procedural (low-poly meshes, sounds, music), so the project has **
 | II button or Back: pause | Esc |
 
 ## Build the APK on GitHub (no Unity install needed)
-1. Add three **repository secrets** (Settings → Secrets and variables → Actions):
+1. Add the **repository secrets** (Settings → Secrets and variables → Actions):
    - `UNITY_LICENSE`: the full contents of your Unity Personal `.ulf` license file
-   - `UNITY_EMAIL`: your Unity account email
-   - `UNITY_PASSWORD`: your Unity account password
-2. Push to `main`, or open **Actions → Build Android APK → Run workflow**.
-3. When it finishes (about 20–40 min the first time, faster once cached), download **MeadowSnake-apk-N** from the run's *Artifacts* section, unzip it and install the `.apk`.
+   - `UNITY_EMAIL`, `UNITY_PASSWORD`: your Unity account
+   - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`: the permanent signing key, so every update installs over the last one. Without them the build stops rather than publishing a wrongly signed APK.
+2. Push to `main`, or open **Actions → Build Android APK → Run workflow**. Pushes that only change `*.md`, `docs/` or `hub/` don't build.
+3. The build takes about 8 minutes once cached. Then it:
+   - uploads **MeadowSnake-apk-N** as an artifact;
+   - publishes a GitHub Release `v<version>-build<N>` with `MeadowSnake.apk`;
+   - updates `hub/feed.json`, which Agora reads to offer the update.
+
+### Releasing a new version
+1. Bump `version.txt`.
+2. Add an entry at the top of `changelog.json`.
+3. Push to `main`.
+
+## Store screenshots
+**Actions → Store screenshots** runs after every successful Android build, or by hand. It:
+1. builds a Linux desktop copy (`Snake3DBuild.BuildLinux`);
+2. runs it with `-shots <dir>` on a virtual 1080×2340 screen;
+3. lets the game play itself through a screenshot tour (`GameManager.Shots.cs`: offline, with autopilot, and the snake can't crash);
+4. commits the pictures to `hub/shots/1–8.jpg`.
+
+`docs/screenshots/` holds the set shown above, in Agora and on the launcher site.
 
 ## Open it in Unity
 - Use Unity **6000.0.73f1** (Unity 6 LTS) or newer.
+- Start a player build with `-shots <folder>` to run the screenshot tour yourself.
 - Press **Play** in any scene: the game starts itself.
 - **Meadow Snake → Configure Project** creates the scene and applies the Android settings (portrait, IL2CPP, ARM64, app icon).
 
@@ -95,7 +120,15 @@ Assets/Snake3D/Scripts/
   GameManager.Solo.cs     single player with computer snakes
   GameManager.Ranks.cs    leaderboards
   GameManager.Boss.cs     giant boss snake
+  GameManager.Joystick.cs joystick steering
+  GameManager.Emotes.cs   quick chat
+  GameManager.Icons.cs    item icons for the wardrobe and shop
+  GameManager.Shots.cs    store-screenshot tour (-shots)
 Assets/Snake3D/Resources/LowPoly.shader   vertex-colour flat-shaded lit shader
-Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry point
+Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry points (Android, Linux)
 Assets/Snake3D/Icon/                      app icon (regenerate with tools/make_icon.py)
+.github/workflows/build-android.yml       APK, release, Agora feed
+.github/workflows/screenshots.yml         store screenshots
+docs/screenshots/                         README / store pictures
+hub/feed.json, hub/shots/                 written by CI
 ```
