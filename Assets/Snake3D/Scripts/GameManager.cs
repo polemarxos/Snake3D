@@ -1167,7 +1167,7 @@ namespace Snake3D
                 if (GUI.Button(PauseRect(), "II", sBtn)) { Sfx.I.Play("ui", 0.5f); state = State.Paused; }
 
 
-                if (Save.Games < 3 && playTime < 7f && state == State.Playing)
+                if (Save.Games < 3 && playTime < 7f && state == State.Playing && !shotsMode)
                 {
                     float a = Mathf.Clamp01(7f - playTime);
                     GUI.color = new Color(1, 1, 1, a);

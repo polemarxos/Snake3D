@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.9.1",
+    "date": "2026-12-17",
+    "changes": [
+      "The event screen now lists every other event with its dates, including Valentine's Love and Easter (Pascha)."
+    ]
+  },
+  {
     "version": "2.9.0",
     "date": "2026-12-13",
     "changes": [

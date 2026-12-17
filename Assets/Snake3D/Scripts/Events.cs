@@ -37,6 +37,22 @@ namespace Snake3D
             return new DateTime(y, m1, d1, 23, 59, 59);
         }
 
+        static readonly string[] Mon = { "", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+        /// <summary>Dates as text, e.g. "Feb 7 - Feb 21" (Easter: this year's run, or next year's once it's over).</summary>
+        public string When
+        {
+            get
+            {
+                if (!easter) return Mon[m0] + " " + d0 + " - " + Mon[m1] + " " + d1;
+                var now = DateTime.Now;
+                var e = OrthodoxEaster(now.Year);
+                if (now.Date > e.AddDays(7)) e = OrthodoxEaster(now.Year + 1);
+                DateTime a = e.AddDays(-14), b = e.AddDays(7);
+                return Mon[a.Month] + " " + a.Day + " - " + Mon[b.Month] + " " + b.Day;
+            }
+        }
+
         string Key => "evtok_" + id + "_" + SeasonYear(DateTime.Now);
         public int Tokens { get => PlayerPrefs.GetInt(Key, 0); set { PlayerPrefs.SetInt(Key, value); PlayerPrefs.Save(); } }
         public int DaysLeft => Mathf.Max(0, (int)Math.Ceiling((EndsOn(DateTime.Now) - DateTime.Now).TotalDays));

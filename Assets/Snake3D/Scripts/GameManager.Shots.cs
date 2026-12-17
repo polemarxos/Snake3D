@@ -47,11 +47,13 @@ namespace Snake3D
 
             // 3 against computer snakes in the candy garden
             Save.SoloMap = 13; Save.SoloBots = 3; Save.SoloMode = 0;
+            Save.CamView = 1;
             shotsAuto = true;
             StartSolo();
             yield return new WaitForSecondsRealtime(14f);
-            if (snake != null) snake.Grow(10);
+            if (snake != null) snake.Grow(6);
             yield return new WaitForSecondsRealtime(4f);
+            popups.Clear();
             yield return TakeShot(++n);
             QuitSolo();
             shotsAuto = false;
@@ -96,6 +98,8 @@ namespace Snake3D
             StartGame(Mode.Classic);
             yield return new WaitForSecondsRealtime(2.5f);
             if (snake != null) snake.Grow(grow);
+            // a run in progress: the HUD shows a believable score
+            apples += grow; score += grow * 14 + 30;
             yield return new WaitForSecondsRealtime(secs);
             // keep the HUD tidy: no countdown, no popups mid-shot
             popups.Clear();

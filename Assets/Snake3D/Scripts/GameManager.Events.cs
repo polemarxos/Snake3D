@@ -130,7 +130,15 @@ namespace Snake3D
                 string kind = c.kind == CosKind.Pet ? "Pet" : c.kind == CosKind.Trail ? "Trail" : c.kind == CosKind.Hat ? "Hat" : "Glasses";
                 Label(new Rect(r.x + 140 * ui, r.y + 70 * ui, r.width - 150 * ui, 40 * ui), c.Owned ? kind + " · yours! Wear it in the wardrobe" : kind + " · at " + e.tiers[i] + " " + e.tokens.ToLower(), sub, c.Owned ? Skins.H("FFF59D") : Color.white);
             }
-            Label(R(40, 760, VW - 80, 70), "Other events: Spooky Season (Oct 15 - Nov 5), Spring Bloom (Mar 20 - Apr 25),\nSummer Splash (Jul - Aug), Winter Fest (Dec 1 - Jan 10).", new GUIStyle(sSmall) { fontSize = F(19) });
+            var others = new System.Text.StringBuilder("Other events: ");
+            bool first = true;
+            foreach (var o in SeasonEvents.All)
+            {
+                if (o == e) continue;
+                others.Append(first ? "" : ", ").Append(o.name).Append(" (").Append(o.When).Append(")");
+                first = false;
+            }
+            Label(R(40, 760, VW - 80, 110), others.ToString() + ".", new GUIStyle(sSmall) { fontSize = F(19) });
             if (Btn(R(cx - 160, VH - 150, 320, 96), "BACK")) state = State.Title;
         }
     }
