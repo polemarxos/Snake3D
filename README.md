@@ -5,13 +5,17 @@
 A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake around a sunny meadow, eat apples, catch butterflies, and grow as long as you can without crashing into trees, rocks, the hedge or your own tail.
 
 ## Screenshots
-| Mushroom forest | Candy land | Beach |
-|---|---|---|
-| ![Mushroom forest](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/mushroom.jpg) | ![Candy land](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/candy.jpg) | ![Beach](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/beach.jpg) |
+| Beach | Candy garden with computer snakes | Title screen | Wardrobe |
+|---|---|---|---|
+| ![Beach](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/1.jpg) | ![Candy garden with computer snakes](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/2.jpg) | ![Title screen](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/3.jpg) | ![Wardrobe](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/4.jpg) |
 
-| Desert | Wardrobe | Replay GIF |
+| Snowy fjord, top-down camera | Winter Fest event | Shop |
 |---|---|---|
-| ![Desert](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/desert.jpg) | ![Wardrobe](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/wardrobe.jpg) | ![Replay of a best moment](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/replay.gif) |
+| ![Snowy fjord, top-down camera](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/5.jpg) | ![Winter Fest event](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/6.jpg) | ![Shop](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/7.jpg) |
+
+![Replay of a best moment](https://raw.githubusercontent.com/polemarxos/Snake3D/main/docs/screenshots/replay.gif)
+
+*Replay of your best moment, shareable as a GIF*
 
 ## Features
 **Play**
