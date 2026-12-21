@@ -60,6 +60,7 @@ namespace Snake3D
             StartAttract();
             CheckHubJoin();
             ShotsInit();
+            StartCoroutine(CheckForUpdate());
         }
 
         void SetupCamera()
@@ -880,6 +881,7 @@ namespace Snake3D
         void DrawTitle()
         {
             float cx = VW * 0.5f;
+            DrawUpdateBar(Mathf.Max(24, VH * 0.09f - 96));
             Label(R(0, VH * 0.09f, VW, 110), "MEADOW", sBig, Skins.H("FFF59D"));
             Label(R(0, VH * 0.09f + 95, VW, 150), "SNAKE", sHuge, Color.white);
             Label(R(40, VH * 0.09f + 240, VW - 80, 50), GameInfo.Tagline, sSmall);

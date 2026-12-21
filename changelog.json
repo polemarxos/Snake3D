@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.10.0",
+    "date": "2026-12-21",
+    "changes": [
+      "Auto-update: when a new version is out, the title screen shows an UPDATE bar. One tap downloads it inside the game and opens the installer (Android asks once to allow installs from Meadow Snake).",
+      "Updated README."
+    ]
+  },
+  {
     "version": "2.9.1",
     "date": "2026-12-17",
     "changes": [

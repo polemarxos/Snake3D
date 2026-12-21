@@ -8,6 +8,7 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 
 ## Download
 - **Agora** (the Games Hub app): Meadow Snake updates there by itself after every build.
+- Once installed, the game **updates itself**: see *Auto-update* below.
 - **[Latest release](https://github.com/polemarxos/Snake3D/releases/latest)**: `MeadowSnake.apk`.
 - **[polemarxos.github.io](https://polemarxos.github.io/)**: the launcher site with all my apps.
 
@@ -35,6 +36,7 @@ A 3D take on classic Snake for Android, built in Unity 6. Steer a low-poly snake
 - **Food**: apples (+10), golden apples (+50, gone after a few seconds), butterflies (+25). A **combo** for eating within 3 s gives up to x5.
 - **Power-ups**: Magnet, Double Points and Ghost (20 s each), and Shield, which saves you from one crash.
 - **Safe spawns**: you always start facing open space.
+- **Auto-update**: the title screen tells you when a new version is out, downloads it inside the game and opens Android's installer.
 
 **World**
 - **24 maps** across 11 landscapes (meadow, autumn, snow, desert, volcano, swamp, candy, night, beach, mushroom, blossom) and 8 layouts. Pick one or play a random map.
@@ -74,6 +76,16 @@ Everything is procedural (low-poly meshes, sounds, music), so the project has **
    - uploads **MeadowSnake-apk-N** as an artifact;
    - publishes a GitHub Release `v<version>-build<N>` with `MeadowSnake.apk`;
    - updates `hub/feed.json`, which Agora reads to offer the update.
+
+### Auto-update
+- At start the game reads `hub/feed.json`, the same file Agora uses: `versionCode`, `versionName`, `apk`.
+- If the feed's `versionCode` is higher than the installed one, the title screen shows **UPDATE TO x.y.z**. One tap:
+  1. downloads the APK with Android's DownloadManager into the game's own folder (no storage permission needed), with a progress bar;
+  2. opens the installer.
+- Android asks once to allow installs from Meadow Snake. The `REQUEST_INSTALL_PACKAGES` permission is added at build time by `Editor/AndroidInstallPermission.cs`.
+- Offline, nothing happens and you just play. **✕** hides the bar until the next start.
+- Updates install over the old version because every build is signed with the same permanent key.
+- Code: `GameManager.Update.cs`.
 
 ### Releasing a new version
 1. Bump `version.txt`.
@@ -124,8 +136,10 @@ Assets/Snake3D/Scripts/
   GameManager.Emotes.cs   quick chat
   GameManager.Icons.cs    item icons for the wardrobe and shop
   GameManager.Shots.cs    store-screenshot tour (-shots)
+  GameManager.Update.cs   auto-update (feed check, download, installer)
 Assets/Snake3D/Resources/LowPoly.shader   vertex-colour flat-shaded lit shader
 Assets/Snake3D/Editor/Snake3DBuild.cs     project setup + CI build entry points (Android, Linux)
+Assets/Snake3D/Editor/AndroidInstallPermission.cs  adds the install permission for auto-update
 Assets/Snake3D/Icon/                      app icon (regenerate with tools/make_icon.py)
 .github/workflows/build-android.yml       APK, release, Agora feed
 .github/workflows/screenshots.yml         store screenshots
