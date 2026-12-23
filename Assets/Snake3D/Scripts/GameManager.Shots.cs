@@ -15,6 +15,7 @@ namespace Snake3D
 
         void ShotsInit()
         {
+            if (VideoInit()) return;   // "-video <folder>": trailer footage (GameManager.Video.cs)
             var a = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < a.Length - 1; i++) if (a[i] == "-shots") shotsDir = a[i + 1];
             if (string.IsNullOrEmpty(shotsDir)) return;
