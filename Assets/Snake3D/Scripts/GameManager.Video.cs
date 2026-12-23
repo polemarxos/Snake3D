@@ -9,7 +9,7 @@ namespace Snake3D
     /// </summary>
     public partial class GameManager
     {
-        VideoRecorder rec;
+        VideoRecorder vrec;
 
         bool VideoInit()
         {
@@ -23,7 +23,7 @@ namespace Snake3D
             Wear(CosKind.Hat, 4); Wear(CosKind.Glasses, 2); Wear(CosKind.Trail, 2); Wear(CosKind.Pet, 2);
             Save.CamView = 0;
             Save.Joystick = true;
-            rec = VideoRecorder.Begin(dir);
+            vrec = VideoRecorder.Begin(dir);
             StartCoroutine(VideoTour());
             return true;
         }
@@ -39,7 +39,7 @@ namespace Snake3D
             if (snake != null) snake.Grow(grow);
             apples += grow; score += grow * 14 + 30;
             popups.Clear();
-            rec.Mark(mark);
+            vrec.Mark(mark);
             yield return VideoRecorder.Secs(secs);
             if (bots > 0) QuitSolo();
             shotsAuto = false;
@@ -50,7 +50,7 @@ namespace Snake3D
             yield return VideoRecorder.Secs(1.5f);
             StartAttract();
             yield return VideoRecorder.Secs(1f);
-            rec.Mark("title");
+            vrec.Mark("title");
             yield return VideoRecorder.Secs(2.5f);
 
             yield return VideoPlay("meadow", 0, 0, 14, 7f);
@@ -65,12 +65,12 @@ namespace Snake3D
             StartAttract();
             wardTab = 4;
             state = State.Skins;
-            rec.Mark("wardrobe");
+            vrec.Mark("wardrobe");
             yield return VideoRecorder.Secs(3f);
             StartAttract();
-            rec.Mark("title2");
+            vrec.Mark("title2");
             yield return VideoRecorder.Secs(2f);
-            yield return rec.Finish();
+            yield return vrec.Finish();
         }
     }
 }
