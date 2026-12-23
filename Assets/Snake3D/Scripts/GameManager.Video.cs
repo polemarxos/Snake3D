@@ -16,6 +16,7 @@ namespace Snake3D
             string dir = VideoRecorder.Arg();
             if (dir == null) return false;
             shotsMode = true;
+            Snake.NoFlash = true;
             Save.PlayerName = "You";
             Save.Coins = 2350;
             Save.Sound = true; Save.Music = true;

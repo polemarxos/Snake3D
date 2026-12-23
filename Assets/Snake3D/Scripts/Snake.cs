@@ -33,6 +33,7 @@ namespace Snake3D
         public string killedBy;
         public float size = 1f;        // the boss is bigger
         float Sp => Spacing * size;
+        public static bool NoFlash;    // trailer recording only: the autopilot is always protected, so don't flash
         public float protect;          // seconds of spawn protection (no snake-vs-snake crashes)
         // power-ups
         public float magnetT, doubleT, ghostT;
@@ -597,7 +598,7 @@ namespace Snake3D
 
         public void Recolor(float t)
         {
-            float em = (protect > 0f || ghostT > 0f) && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : doubleT > 0f ? 0.25f : 0f;
+            float em = !NoFlash && (protect > 0f || ghostT > 0f) && Mathf.Repeat(t * 6f, 1f) > 0.5f ? 0.6f : doubleT > 0f ? 0.25f : 0f;
             world.Tint(headR, skin.Seg(0, t) * 1.05f, em);
             world.Tint(snoutR, skin.Seg(0, t) * 1.05f, em);
             world.Tint(jawR, skin.Seg(0, t) * 0.95f, em);
